@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(yarn install)",
+      "Bash(yarn chain:*)",
+      "Bash(cast:*)",
+      "Bash(anvil:*)",
+      "Bash(forge:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}
