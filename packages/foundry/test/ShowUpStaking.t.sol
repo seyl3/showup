@@ -21,6 +21,10 @@ contract ShowUpStakingTest is Test {
     uint256 constant SLASHING_FRACTION = 30; // 30%
     uint256 constant SUBMISSION_WINDOW = 2 minutes;
 
+    // Block-based timing constants
+    uint256 constant BLOCKS_PER_DAY = 7200; // ~24 hours on Sepolia
+    uint256 constant SUBMISSION_WINDOW_BLOCKS = 10; // ~2 minutes
+
     // Events to test
     event GroupCreated(uint256 indexed groupId, string name, address indexed creator, uint256 timestamp);
     event UserJoinedGroup(uint256 indexed groupId, address indexed user, uint256 timestamp);
@@ -411,7 +415,7 @@ contract ShowUpStakingTest is Test {
         uint256 groupId = stakingContract.createGroup("Test Group");
 
         vm.prank(bob);
-        vm.expectRevert(abi.encodeWithSignature("NotGroupCreator()"));
+        vm.expectRevert(abi.encodeWithSignature("NotAuthorized()"));
         stakingContract.triggerNotification(groupId);
     }
 
@@ -490,9 +494,14 @@ contract ShowUpStakingTest is Test {
         // Round 1
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
-        vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.roll(block.number + SUBMISSION_WINDOW_BLOCKS + 1);
         vm.prank(alice);
         stakingContract.resolveRound(groupId);
+
+        // Wait for next day window (lastTrigger + 7200 blocks)
+        uint256 lastTrigger1 = stakingContract.lastTriggerBlock(groupId);
+        uint256 nextWindow = lastTrigger1 + BLOCKS_PER_DAY;
+        vm.roll(nextWindow + 5); // Trigger in middle of window
 
         // Round 2
         vm.prank(alice);
@@ -500,9 +509,14 @@ contract ShowUpStakingTest is Test {
         (uint256 roundNumber,,,,, ) = stakingContract.getGroupRoundInfo(groupId);
         assertEq(roundNumber, 2);
 
-        vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.roll(block.number + SUBMISSION_WINDOW_BLOCKS + 1);
         vm.prank(alice);
         stakingContract.resolveRound(groupId);
+
+        // Wait for next day window
+        uint256 lastTrigger2 = stakingContract.lastTriggerBlock(groupId);
+        nextWindow = lastTrigger2 + BLOCKS_PER_DAY;
+        vm.roll(nextWindow + 5); // Trigger in middle of window
 
         // Round 3
         vm.prank(alice);
@@ -596,8 +610,8 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
 
-        // Warp past submission window
-        vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        // Roll past submission window (use blocks instead of time)
+        vm.roll(block.number + SUBMISSION_WINDOW_BLOCKS + 1);
 
         bytes32 contentHash = keccak256("alice's post");
 
@@ -656,7 +670,8 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         stakingContract.submitPost(groupId, keccak256("alice's post"));
 
-        vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        // Roll past submission window (use blocks)
+        vm.roll(block.number + SUBMISSION_WINDOW_BLOCKS + 1);
 
         vm.prank(alice);
         stakingContract.resolveRound(groupId);
@@ -686,7 +701,7 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         stakingContract.submitPost(groupId, keccak256("alice's post"));
 
-        vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.roll(block.number + SUBMISSION_WINDOW_BLOCKS + 1);
 
         vm.prank(alice);
         vm.expectEmit(true, true, true, false);
@@ -729,7 +744,7 @@ contract ShowUpStakingTest is Test {
         vm.prank(bob);
         stakingContract.submitPost(groupId, keccak256("bob's post"));
 
-        vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.roll(block.number + SUBMISSION_WINDOW_BLOCKS + 1);
 
         uint256 slashedAmount = (STAKE_AMOUNT * SLASHING_FRACTION) / 100;
         uint256 rewardPerUser = slashedAmount / 2;
@@ -757,13 +772,18 @@ contract ShowUpStakingTest is Test {
         // Round 1 - Alice doesn't submit
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
-        vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.roll(block.number + SUBMISSION_WINDOW_BLOCKS + 1);
         vm.prank(alice);
         stakingContract.resolveRound(groupId);
 
         uint256 afterRound1 = STAKE_AMOUNT - (STAKE_AMOUNT * SLASHING_FRACTION) / 100;
         (uint256 stake1,) = stakingContract.getGroupStake(groupId, alice);
         assertEq(stake1, afterRound1); // 0.007 ETH
+
+        // Wait for next day window
+        uint256 lastTrigger1 = stakingContract.lastTriggerBlock(groupId);
+        uint256 nextWindow = lastTrigger1 + BLOCKS_PER_DAY;
+        vm.roll(nextWindow + 5);
 
         // Round 2 - Alice has insufficient stake, won't be slashed
         // She needs to top up to participate
@@ -773,17 +793,22 @@ contract ShowUpStakingTest is Test {
         assertTrue(isNotified); // She gets notified
         assertFalse(isParticipant); // But can't participate (stake < minimum)
 
-        vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.roll(block.number + SUBMISSION_WINDOW_BLOCKS + 1);
         vm.prank(alice);
         stakingContract.resolveRound(groupId);
 
         (uint256 stake2,) = stakingContract.getGroupStake(groupId, alice);
         assertEq(stake2, afterRound1); // No change - not slashed because not participating
 
+        // Wait for next day window
+        uint256 lastTrigger2 = stakingContract.lastTriggerBlock(groupId);
+        nextWindow = lastTrigger2 + BLOCKS_PER_DAY;
+        vm.roll(nextWindow + 5);
+
         // Round 3 - Still insufficient, still not slashed
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
-        vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.roll(block.number + SUBMISSION_WINDOW_BLOCKS + 1);
         vm.prank(alice);
         stakingContract.resolveRound(groupId);
 
@@ -811,7 +836,7 @@ contract ShowUpStakingTest is Test {
         // Round 1 - Alice doesn't submit
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
-        vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.roll(block.number + SUBMISSION_WINDOW_BLOCKS + 1);
         vm.prank(alice);
         stakingContract.resolveRound(groupId);
 
@@ -834,7 +859,7 @@ contract ShowUpStakingTest is Test {
         // Get slashed
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
-        vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.roll(block.number + SUBMISSION_WINDOW_BLOCKS + 1);
         vm.prank(alice);
         stakingContract.resolveRound(groupId);
 
@@ -859,7 +884,7 @@ contract ShowUpStakingTest is Test {
 
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
-        vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.roll(block.number + SUBMISSION_WINDOW_BLOCKS + 1);
 
         vm.prank(bob);
         vm.expectRevert(abi.encodeWithSignature("NotGroupCreator()"));
@@ -948,7 +973,7 @@ contract ShowUpStakingTest is Test {
 
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
-        vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.roll(block.number + SUBMISSION_WINDOW_BLOCKS + 1);
 
         (bool canParticipate, string memory reason) = stakingContract.canParticipateInRound(groupId, alice);
         assertFalse(canParticipate);
@@ -1118,7 +1143,7 @@ contract ShowUpStakingTest is Test {
         // Charlie and David are late
 
         // Resolve round
-        vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.roll(block.number + SUBMISSION_WINDOW_BLOCKS + 1);
         vm.prank(alice);
         stakingContract.resolveRound(groupId);
 
@@ -1148,7 +1173,7 @@ contract ShowUpStakingTest is Test {
         // Round 1 - Alice gets slashed
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
-        vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.roll(block.number + SUBMISSION_WINDOW_BLOCKS + 1);
         vm.prank(alice);
         stakingContract.resolveRound(groupId);
 
@@ -1163,6 +1188,11 @@ contract ShowUpStakingTest is Test {
         console.log("Stake after top-up:", stakeAfterTopUp);
         assertEq(stakeAfterTopUp, STAKE_AMOUNT);
 
+        // Wait for next day window
+        uint256 lastTrigger1 = stakingContract.lastTriggerBlock(groupId);
+        uint256 nextWindow = lastTrigger1 + BLOCKS_PER_DAY;
+        vm.roll(nextWindow + 5);
+
         // Round 2 - Alice participates
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
@@ -1175,7 +1205,7 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         stakingContract.submitPost(groupId, keccak256("alice's post round 2"));
 
-        vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.roll(block.number + SUBMISSION_WINDOW_BLOCKS + 1);
         vm.prank(alice);
         stakingContract.resolveRound(groupId);
 
@@ -1202,7 +1232,7 @@ contract ShowUpStakingTest is Test {
         stakingContract.triggerNotification(groupId);
         vm.prank(alice);
         stakingContract.submitPost(groupId, keccak256("alice round 1"));
-        vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.roll(block.number + SUBMISSION_WINDOW_BLOCKS + 1);
         vm.prank(alice);
         stakingContract.resolveRound(groupId);
 
@@ -1220,12 +1250,17 @@ contract ShowUpStakingTest is Test {
         (uint256 bobStakeAfterTopUp,) = stakingContract.getGroupStake(groupId, bob);
         assertEq(bobStakeAfterTopUp, STAKE_AMOUNT); // Back to 0.01
 
+        // Wait for next day window
+        uint256 lastTrigger1 = stakingContract.lastTriggerBlock(groupId);
+        uint256 nextWindow = lastTrigger1 + BLOCKS_PER_DAY;
+        vm.roll(nextWindow + 5);
+
         // Now Bob can participate - Bob submits, Alice doesn't
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
         vm.prank(bob);
         stakingContract.submitPost(groupId, keccak256("bob round 2"));
-        vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.roll(block.number + SUBMISSION_WINDOW_BLOCKS + 1);
         vm.prank(alice);
         stakingContract.resolveRound(groupId);
 
@@ -1245,6 +1280,11 @@ contract ShowUpStakingTest is Test {
         (uint256 aliceStakeAfterTopUp,) = stakingContract.getGroupStake(groupId, alice);
         assertEq(aliceStakeAfterTopUp, STAKE_AMOUNT);
 
+        // Wait for next day window
+        uint256 lastTrigger2 = stakingContract.lastTriggerBlock(groupId);
+        nextWindow = lastTrigger2 + BLOCKS_PER_DAY;
+        vm.roll(nextWindow + 5);
+
         // Both submit
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
@@ -1252,7 +1292,7 @@ contract ShowUpStakingTest is Test {
         stakingContract.submitPost(groupId, keccak256("alice round 3"));
         vm.prank(bob);
         stakingContract.submitPost(groupId, keccak256("bob round 3"));
-        vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.roll(block.number + SUBMISSION_WINDOW_BLOCKS + 1);
         vm.prank(alice);
         stakingContract.resolveRound(groupId);
         console.log("made it past round 3");

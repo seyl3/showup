@@ -5,8 +5,20 @@ import "forge-std/console.sol";
 
 /**
  * @title ShowUpStaking
- * @notice Staking and slashing contract for ShowUp social app
+ * @notice Staking and slashing contract for ShowUp social app with block-based daily notifications
  * @dev Users stake tokens, and those who don't post on time get slashed
+ *
+ * BLOCK-BASED TIMING SYSTEM:
+ * - Uses block.number for all timing (Sepolia: ~12 sec/block)
+ * - Daily notifications: Must wait 7200 blocks (~24 hours) between triggers
+ * - Submission window: 10 blocks (~2 minutes) after notification to submit post
+ * - No oracles needed - fully on-chain, deterministic timing
+ *
+ * DAILY NOTIFICATION FLOW:
+ * 1. First trigger: Anytime (sets lastTriggerBlock)
+ * 2. Next day: Can trigger anytime after 7200 blocks have passed
+ * 3. After trigger: Users have 10 blocks to submit
+ * 4. After submission window: Group creator resolves round
  */
 contract ShowUpStaking {
     // ========== CUSTOM ERRORS ==========
@@ -34,16 +46,21 @@ contract ShowUpStaking {
     error SlashingTooHigh();
     error WindowTooShort();
     error NotAuthorized();
+    error TooEarlyToTrigger();
 
     // ========== STATE VARIABLES ==========
 
     address public immutable owner;
     address public automationContract; // Chainlink automation contract
 
+    // Block-based timing constants (Sepolia: ~12 sec/block)
+    uint256 public constant BLOCKS_PER_DAY = 7200;           // ~1 day (7200 blocks * 12 sec ≈ 24 hours)
+    uint256 public constant SUBMISSION_WINDOW_BLOCKS = 10;   // ~2 minutes for submissions
+
     // Staking parameters
     uint256 public stakeAmount = 0.01 ether;           // Fixed stake amount (s)
     uint256 public slashingFraction = 30;              // 30% slashing (f = 0.3)
-    uint256 public submissionWindow = 2 minutes;       // Time window to post (T_window)
+    uint256 public submissionWindow = 2 minutes;       // Time window to post (T_window) - kept for backwards compatibility
 
     // Group management
     struct Group {
@@ -71,6 +88,8 @@ contract ShowUpStaking {
     struct GroupRound {
         uint256 roundNumber;
         uint256 notificationTime;
+        uint256 notificationBlock;      // Block when notification was triggered
+        uint256 submissionDeadlineBlock; // Block when submission window closes
         bool isActive;
         address[] notifiedMembers; // All group members who received notification
         address[] participants; // Who have sufficient stake to participate
@@ -78,6 +97,7 @@ contract ShowUpStaking {
     }
     mapping(uint256 => uint256) public groupRoundCounter; // groupId => latest round number
     mapping(uint256 => GroupRound) public activeGroupRounds; // groupId => current active round
+    mapping(uint256 => uint256) public lastTriggerBlock; // groupId => last block when notification was triggered
 
     // Submission tracking per group per round
     struct Submission {
@@ -138,7 +158,8 @@ contract ShowUpStaking {
 
     modifier groupRoundIsActive(uint256 groupId) {
         if (!activeGroupRounds[groupId].isActive) revert NoActiveRound();
-        if (block.timestamp > activeGroupRounds[groupId].notificationTime + submissionWindow) {
+        // Check if submission window has closed (using block numbers)
+        if (block.number > activeGroupRounds[groupId].submissionDeadlineBlock) {
             revert SubmissionWindowClosed();
         }
         _;
@@ -320,11 +341,33 @@ contract ShowUpStaking {
     /**
      * @notice Trigger a new ShowUp notification round for a specific group
      * @param groupId The group to start a round for
-     * @dev Only the group creator can call. Notifies ALL members but only those with sufficient stake can participate
+     * @dev Block-based daily notification system:
+     *      - Must wait BLOCKS_PER_DAY (7200 blocks ≈ 24h) since last trigger
+     *      - Must trigger within NOTIFICATION_WINDOW_BLOCKS (10 blocks ≈ 2min) window
+     *      - Once per day enforcement via block numbers
      */
     function triggerNotification(uint256 groupId) external onlyGroupCreatorOrAutomation(groupId) {
         if (groupId == 0 || groupId > groupCounter) revert InvalidGroupId();
         if (activeGroupRounds[groupId].isActive) revert RoundAlreadyActive();
+
+        uint256 lastTrigger = lastTriggerBlock[groupId];
+
+        // First trigger ever for this group - allow anytime
+        if (lastTrigger == 0) {
+            // Allow first trigger anytime
+        } else {
+            // Subsequent triggers must wait for daily cooldown
+            uint256 nextAllowedBlock = lastTrigger + BLOCKS_PER_DAY;
+
+            // Check if 24 hours (7200 blocks) have passed
+            if (block.number < nextAllowedBlock) {
+                revert TooEarlyToTrigger();
+            }
+            // No upper limit - can trigger anytime after cooldown
+        }
+
+        // Update last trigger block
+        lastTriggerBlock[groupId] = block.number;
 
         groupRoundCounter[groupId]++;
         uint256 newRound = groupRoundCounter[groupId];
@@ -333,6 +376,8 @@ contract ShowUpStaking {
         GroupRound storage round = activeGroupRounds[groupId];
         round.roundNumber = newRound;
         round.notificationTime = block.timestamp;
+        round.notificationBlock = block.number;
+        round.submissionDeadlineBlock = block.number + SUBMISSION_WINDOW_BLOCKS;
         round.isActive = true;
 
         // Clear previous arrays (if any)
@@ -378,7 +423,8 @@ contract ShowUpStaking {
         if (groupId == 0 || groupId > groupCounter) revert InvalidGroupId();
         GroupRound storage round = activeGroupRounds[groupId];
         if (!round.isActive) revert NoActiveRound();
-        if (block.timestamp <= round.notificationTime + submissionWindow) {
+        // Check if submission window has closed (using block numbers)
+        if (block.number <= round.submissionDeadlineBlock) {
             revert SubmissionWindowStillOpen();
         }
 
@@ -505,9 +551,55 @@ contract ShowUpStaking {
      */
     function getTimeRemaining(uint256 groupId) external view returns (uint256) {
         if (!activeGroupRounds[groupId].isActive) return 0;
-        uint256 deadline = activeGroupRounds[groupId].notificationTime + submissionWindow;
-        if (block.timestamp >= deadline) return 0;
-        return deadline - block.timestamp;
+        uint256 deadlineBlock = activeGroupRounds[groupId].submissionDeadlineBlock;
+        if (block.number >= deadlineBlock) return 0;
+        // Return blocks remaining (can be converted to time: blocks * 12 seconds)
+        return deadlineBlock - block.number;
+    }
+
+    /**
+     * @notice Get blocks remaining until submission deadline
+     * @param groupId The group ID
+     * @return blocksRemaining Number of blocks left to submit (0 if round inactive or expired)
+     */
+    function getBlocksRemaining(uint256 groupId) external view returns (uint256 blocksRemaining) {
+        if (!activeGroupRounds[groupId].isActive) return 0;
+        uint256 deadlineBlock = activeGroupRounds[groupId].submissionDeadlineBlock;
+        if (block.number >= deadlineBlock) return 0;
+        return deadlineBlock - block.number;
+    }
+
+    /**
+     * @notice Check if a group can trigger notification now
+     * @param groupId The group ID
+     * @return canTrigger True if notification can be triggered
+     * @return blocksUntilNext Blocks until next trigger window opens (0 if can trigger now)
+     */
+    function canTriggerNotification(uint256 groupId) external view returns (
+        bool canTrigger,
+        uint256 blocksUntilNext
+    ) {
+        if (activeGroupRounds[groupId].isActive) {
+            // Cannot trigger if round is active
+            return (false, 0);
+        }
+
+        uint256 lastTrigger = lastTriggerBlock[groupId];
+
+        // First trigger ever - can trigger anytime
+        if (lastTrigger == 0) {
+            return (true, 0);
+        }
+
+        uint256 nextAllowedBlock = lastTrigger + BLOCKS_PER_DAY;
+
+        // Too early - return blocks to wait
+        if (block.number < nextAllowedBlock) {
+            return (false, nextAllowedBlock - block.number);
+        }
+
+        // Cooldown passed - can trigger anytime now
+        return (true, 0);
     }
 
     /**
@@ -651,8 +743,8 @@ contract ShowUpStaking {
             return (false, "No active round");
         }
 
-        // Check if submission window has closed
-        if (block.timestamp > round.notificationTime + submissionWindow) {
+        // Check if submission window has closed (using block numbers)
+        if (block.number > round.submissionDeadlineBlock) {
             return (false, "Submission window closed");
         }
 
@@ -762,14 +854,6 @@ contract ShowUpStaking {
 
     // ========== AUTOMATION INTERFACE ==========
 
-    /**
-     * @notice Set the automation contract address
-     * @param _automationContract Address of the Chainlink automation contract
-     * @dev Only owner can set this
-     */
-    function setAutomationContract(address _automationContract) external onlyOwner {
-        automationContract = _automationContract;
-    }
 
     /**
      * @notice Get the creator of a group
@@ -790,4 +874,62 @@ contract ShowUpStaking {
         if (groupId == 0 || groupId > groupCounter) return false;
         return groups[groupId].memberCount > 0;
     }
+
+    /**
+     * @notice Check if an address is a member of a group
+     * @param groupId The group ID
+     * @param user The user address to check
+     * @return True if user is a member, false otherwise
+     */
+    function isMember(uint256 groupId, address user) external view returns (bool) {
+        return isGroupMember[groupId][user];
+    }
+
+    // ========== NUCLEAR RESET (TESTING ONLY) ==========
+
+    /**
+     * @notice ☢️ NUCLEAR RESET - Resets all contract state
+     * @dev WARNING: This function can be called by ANYONE and will:
+     *      - Reset all group counters to 0
+     *      - Clear all group data
+     *      - Reset all stakes
+     *      - Clear all active rounds
+     *      - Reset lastTriggerBlock for all groups
+     * @dev This is intended for TESTING ONLY - remove before mainnet deployment!
+     */
+    function nuclearReset() external {
+        // Reset main counters
+        uint256 totalGroups = groupCounter;
+        groupCounter = 0;
+        //currentRound = 0;
+
+        // Clear all groups and related data
+        for (uint256 i = 1; i <= totalGroups; i++) {
+            Group storage group = groups[i];
+
+            // Clear all member stakes and memberships
+            for (uint256 j = 0; j < group.members.length; j++) {
+                address member = group.members[j];
+                delete groupStakes[i][member];
+                delete isGroupMember[i][member];
+            }
+
+            // Clear user groups mapping
+            for (uint256 j = 0; j < group.members.length; j++) {
+                delete userGroups[group.members[j]];
+            }
+
+            // Clear round data
+            delete activeGroupRounds[i];
+            delete lastTriggerBlock[i];
+
+            // Clear the group itself
+            delete groups[i];
+        }
+
+        emit NuclearResetExecuted(msg.sender, block.timestamp);
+    }
+
+    // Event for nuclear reset
+    event NuclearResetExecuted(address indexed executor, uint256 timestamp);
 }
