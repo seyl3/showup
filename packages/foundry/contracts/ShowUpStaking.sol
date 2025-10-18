@@ -12,6 +12,7 @@ contract ShowUpStaking {
     // ========== CUSTOM ERRORS ==========
 
     error NotOwner();
+    error NotGroupCreator();
     error InvalidGroupId();
     error GroupDoesNotExist();
     error NoActiveStake();
@@ -108,6 +109,13 @@ contract ShowUpStaking {
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
+        _;
+    }
+
+    modifier onlyGroupCreator(uint256 groupId) {
+        if (groupId == 0 || groupId > groupCounter) revert InvalidGroupId();
+        if (groups[groupId].memberCount == 0) revert GroupDoesNotExist();
+        if (msg.sender != groups[groupId].creator) revert NotGroupCreator();
         _;
     }
 
@@ -301,9 +309,9 @@ contract ShowUpStaking {
     /**
      * @notice Trigger a new ShowUp notification round for a specific group
      * @param groupId The group to start a round for
-     * @dev Only owner can call. Notifies ALL members but only those with sufficient stake can participate
+     * @dev Only the group creator can call. Notifies ALL members but only those with sufficient stake can participate
      */
-    function triggerNotification(uint256 groupId) external onlyOwner {
+    function triggerNotification(uint256 groupId) external onlyGroupCreator(groupId) {
         if (groupId == 0 || groupId > groupCounter) revert InvalidGroupId();
         if (activeGroupRounds[groupId].isActive) revert RoundAlreadyActive();
 
@@ -353,9 +361,9 @@ contract ShowUpStaking {
     /**
      * @notice Resolve the current round: slash late users and distribute rewards
      * @param groupId The group whose round to resolve
-     * @dev Can only be called after submission window closes
+     * @dev Can only be called by group creator after submission window closes
      */
-    function resolveRound(uint256 groupId) external onlyOwner {
+    function resolveRound(uint256 groupId) external onlyGroupCreator(groupId) {
         if (groupId == 0 || groupId > groupCounter) revert InvalidGroupId();
         GroupRound storage round = activeGroupRounds[groupId];
         if (!round.isActive) revert NoActiveRound();
@@ -437,9 +445,9 @@ contract ShowUpStaking {
     /**
      * @notice Emergency function to cancel current round for a group
      * @param groupId The group whose round to cancel
-     * @dev Only use in case of critical issues
+     * @dev Only group creator can cancel. Use in case of critical issues.
      */
-    function cancelRound(uint256 groupId) external onlyOwner {
+    function cancelRound(uint256 groupId) external onlyGroupCreator(groupId) {
         if (!activeGroupRounds[groupId].isActive) revert NoActiveRound();
         activeGroupRounds[groupId].isActive = false;
         console.log("Round cancelled for group:", groupId);

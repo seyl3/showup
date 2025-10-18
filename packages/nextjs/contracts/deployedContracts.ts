@@ -151,7 +151,7 @@ const deployedContracts = {
       deployedOnBlock: 1,
     },
     ShowUpStaking: {
-      address: "0x8ce361602b935680e8dec218b820ff5056beb7af",
+      address: "0xe1aa25618fa0c7a1cfdab5d6b456af611873b629",
       abi: [
         {
           type: "constructor",
@@ -1449,6 +1449,11 @@ const deployedContracts = {
         },
         {
           type: "error",
+          name: "NotGroupCreator",
+          inputs: [],
+        },
+        {
+          type: "error",
           name: "NotMember",
           inputs: [],
         },
@@ -1489,7 +1494,7 @@ const deployedContracts = {
         },
       ],
       inheritedFunctions: {},
-      deployedOnBlock: 16,
+      deployedOnBlock: 27,
     },
   },
 } as const;

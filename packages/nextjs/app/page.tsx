@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import type { NextPage } from "next";
+import { CountdownTimer } from "~~/components/CountdownTimer";
 import { ParticipantSwitcher } from "~~/components/ParticipantSwitcher";
 import { Address } from "~~/components/scaffold-eth";
-import { useScaffoldReadContract, useHardcodedWriteContract } from "~~/hooks/scaffold-eth";
+import { useHardcodedWriteContract, useScaffoldReadContract } from "~~/hooks/scaffold-eth";
 import { useHardcodedWallet } from "~~/hooks/useHardcodedWallet";
 
 const Home: NextPage = () => {
@@ -33,6 +34,11 @@ const Home: NextPage = () => {
   const { data: requiredStakeAmount } = useScaffoldReadContract({
     contractName: "ShowUpStaking",
     functionName: "stakeAmount",
+  });
+
+  const { data: submissionWindow } = useScaffoldReadContract({
+    contractName: "ShowUpStaking",
+    functionName: "submissionWindow",
   });
 
   const { data: currentRound } = useScaffoldReadContract({
@@ -368,9 +374,7 @@ const Home: NextPage = () => {
                 ⚖️ RESOLVE ROUND
               </button>
             </div>
-            <div className="text-xs text-orange-800 mt-2">
-              ⚠️ Owner-only functions
-            </div>
+            <div className="text-xs text-orange-800 mt-2">⚠️ Owner-only functions</div>
           </div>
         </div>
 
@@ -466,7 +470,7 @@ const Home: NextPage = () => {
               {groupRoundInfo && (
                 <div className="bg-pink-50 border-2 border-pink-300 rounded-lg p-4">
                   <h3 className="font-bold text-lg mb-3 text-pink-900">Current Round Status</h3>
-                  <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div className="grid grid-cols-2 gap-3 text-sm mb-4">
                     <div>
                       <div className="font-bold text-pink-600">Round Number</div>
                       <div className="text-2xl font-mono font-bold text-black">{groupRoundInfo[0]?.toString()}</div>
@@ -474,7 +478,7 @@ const Home: NextPage = () => {
                     <div>
                       <div className="font-bold text-pink-600">Round Active</div>
                       <div className="text-xl">
-                        {groupRoundInfo[1] ? (
+                        {groupRoundInfo[2] ? (
                           <span className="text-green-600 font-bold">✓ ACTIVE</span>
                         ) : (
                           <span className="text-gray-600 font-bold">○ INACTIVE</span>
@@ -482,45 +486,41 @@ const Home: NextPage = () => {
                       </div>
                     </div>
                     <div>
-                      <div className="font-bold text-pink-600">Participants</div>
-                      <div className="text-2xl font-mono font-bold text-black">{groupRoundInfo[2]?.toString()}</div>
-                    </div>
-                    <div>
-                      <div className="font-bold text-pink-600">Submissions</div>
+                      <div className="font-bold text-pink-600">Notified Members</div>
                       <div className="text-2xl font-mono font-bold text-black">{groupRoundInfo[3]?.toString()}</div>
                     </div>
-                    {groupRoundInfo[4] && groupRoundInfo[4] > 0n && (
-                      <div className="col-span-2">
-                        <div className="font-bold text-pink-600">Deadline</div>
-                        <div className="text-sm font-mono text-black">
-                          {new Date(Number(groupRoundInfo[4]) * 1000).toLocaleString()}
-                        </div>
-                      </div>
-                    )}
+                    <div>
+                      <div className="font-bold text-pink-600">Participants</div>
+                      <div className="text-2xl font-mono font-bold text-black">{groupRoundInfo[4]?.toString()}</div>
+                    </div>
+                    <div className="col-span-2">
+                      <div className="font-bold text-pink-600">Submissions</div>
+                      <div className="text-2xl font-mono font-bold text-black">{groupRoundInfo[5]?.toString()}</div>
+                    </div>
                   </div>
+
+                  {/* Countdown Timer */}
+                  {groupRoundInfo[2] && submissionWindow && (
+                    <div className="mb-4">
+                      <CountdownTimer
+                        notificationTime={groupRoundInfo[1]}
+                        submissionWindow={submissionWindow}
+                        isActive={groupRoundInfo[2]}
+                      />
+                    </div>
+                  )}
+
                   {userRoundStatus && (
                     <div className="mt-3 bg-white border border-pink-200 rounded p-2">
                       <div className="text-xs font-bold text-pink-900 mb-1">Your Round Status:</div>
                       <div className="flex gap-2 text-xs">
-                        <span
-                          className={
-                            userRoundStatus[0] ? "text-green-600 font-bold" : "text-gray-500"
-                          }
-                        >
+                        <span className={userRoundStatus[0] ? "text-green-600 font-bold" : "text-gray-500"}>
                           {userRoundStatus[0] ? "✓" : "○"} Notified
                         </span>
-                        <span
-                          className={
-                            userRoundStatus[1] ? "text-green-600 font-bold" : "text-gray-500"
-                          }
-                        >
+                        <span className={userRoundStatus[1] ? "text-green-600 font-bold" : "text-gray-500"}>
                           {userRoundStatus[1] ? "✓" : "○"} Participant
                         </span>
-                        <span
-                          className={
-                            userRoundStatus[2] ? "text-green-600 font-bold" : "text-gray-500"
-                          }
-                        >
+                        <span className={userRoundStatus[2] ? "text-green-600 font-bold" : "text-gray-500"}>
                           {userRoundStatus[2] ? "✓" : "○"} Submitted
                         </span>
                       </div>
