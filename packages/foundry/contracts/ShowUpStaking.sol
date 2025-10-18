@@ -25,7 +25,6 @@ contract ShowUpStaking {
         address creator;
         address[] members;
         uint256 createdAt;
-        bool isActive;
         uint256 memberCount;
     }
 
@@ -34,33 +33,33 @@ contract ShowUpStaking {
     mapping(address => uint256[]) public userGroups;           // Groups a user belongs to
     mapping(uint256 => mapping(address => bool)) public isGroupMember;
 
-    // Round state
-    uint256 public currentRound = 0;
-    uint256 public notificationTime;
-    bool public roundActive = false;
-
-    // User data
-    struct UserStake {
+    // Per-group staking
+    struct GroupStake {
         uint256 amount;
-        uint256 joinedRound;
         bool isActive;
     }
+    mapping(uint256 => mapping(address => GroupStake)) public groupStakes; // groupId => user => stake
 
-    mapping(address => UserStake) public userStakes;
+    // Per-group rounds
+    struct GroupRound {
+        uint256 roundNumber;
+        uint256 notificationTime;
+        bool isActive;
+        address[] notifiedMembers; // All group members who received notification
+        address[] participants; // Who have sufficient stake to participate
+        address[] submitters; // Who submitted on time
+    }
+    mapping(uint256 => uint256) public groupRoundCounter; // groupId => latest round number
+    mapping(uint256 => GroupRound) public activeGroupRounds; // groupId => current active round
 
-    // Submission tracking per round
+    // Submission tracking per group per round
     struct Submission {
         bytes32 contentHash;
         uint256 timestamp;
         bool submitted;
     }
-
-    mapping(uint256 => mapping(address => Submission)) public submissions;
-    mapping(uint256 => address[]) public roundParticipants;
-    mapping(uint256 => address[]) public roundSubmitters;
-
-    // Pool for slashed funds
-    uint256 public rewardPool;
+    mapping(uint256 => mapping(uint256 => mapping(address => Submission))) public groupRoundSubmissions;
+    // groupId => roundNumber => user => submission
 
     // ========== EVENTS ==========
 
@@ -68,16 +67,17 @@ contract ShowUpStaking {
     event GroupCreated(uint256 indexed groupId, string name, address indexed creator, uint256 timestamp);
     event UserJoinedGroup(uint256 indexed groupId, address indexed user, uint256 timestamp);
     event UserLeftGroup(uint256 indexed groupId, address indexed user, uint256 timestamp);
-    event GroupDeactivated(uint256 indexed groupId, uint256 timestamp);
 
     // Staking events
-    event StakeDeposited(address indexed user, uint256 amount, uint256 round);
-    event NotificationTriggered(uint256 indexed round, uint256 timestamp, uint256 deadline);
-    event PostSubmitted(address indexed user, uint256 indexed round, bytes32 contentHash, uint256 timestamp);
-    event RoundResolved(uint256 indexed round, uint256 slashedAmount, uint256 rewardPerUser, uint256 punctualUsers);
-    event UserSlashed(address indexed user, uint256 indexed round, uint256 amount);
-    event RewardClaimed(address indexed user, uint256 indexed round, uint256 amount);
-    event StakeWithdrawn(address indexed user, uint256 amount);
+    event StakeDeposited(uint256 indexed groupId, address indexed user, uint256 amount);
+    event NotificationTriggered(uint256 indexed groupId, uint256 indexed roundNumber, uint256 timestamp, uint256 deadline);
+    event UserNotifiedCanParticipate(uint256 indexed groupId, uint256 indexed roundNumber, address indexed user);
+    event UserNotifiedInsufficientStake(uint256 indexed groupId, uint256 indexed roundNumber, address indexed user, uint256 currentStake, uint256 deficit);
+    event PostSubmitted(uint256 indexed groupId, uint256 indexed roundNumber, address indexed user, bytes32 contentHash, uint256 timestamp);
+    event RoundResolved(uint256 indexed groupId, uint256 indexed roundNumber, uint256 slashedAmount, uint256 rewardPerUser, uint256 punctualUsers);
+    event UserSlashed(uint256 indexed groupId, uint256 indexed roundNumber, address indexed user, uint256 amount);
+    event RewardClaimed(uint256 indexed groupId, uint256 indexed roundNumber, address indexed user, uint256 amount);
+    event StakeWithdrawn(uint256 indexed groupId, address indexed user, uint256 amount);
     event ParametersUpdated(uint256 stakeAmount, uint256 slashingFraction, uint256 submissionWindow);
 
     // ========== MODIFIERS ==========
@@ -87,15 +87,18 @@ contract ShowUpStaking {
         _;
     }
 
-    modifier hasStake() {
-        require(userStakes[msg.sender].isActive, "No active stake");
-        require(userStakes[msg.sender].amount >= stakeAmount, "Insufficient stake");
+    modifier hasGroupStake(uint256 groupId) {
+        require(groupStakes[groupId][msg.sender].isActive, "No active stake for this group");
+        require(groupStakes[groupId][msg.sender].amount >= stakeAmount, "Insufficient stake");
         _;
     }
 
-    modifier roundIsActive() {
-        require(roundActive, "No active round");
-        require(block.timestamp <= notificationTime + submissionWindow, "Submission window closed");
+    modifier groupRoundIsActive(uint256 groupId) {
+        require(activeGroupRounds[groupId].isActive, "No active round for this group");
+        require(
+            block.timestamp <= activeGroupRounds[groupId].notificationTime + submissionWindow,
+            "Submission window closed"
+        );
         _;
     }
 
@@ -106,24 +109,46 @@ contract ShowUpStaking {
         console.log("ShowUpStaking deployed by:", _owner);
     }
 
-    // ========== USER FUNCTIONS ==========
+    // ========== STAKING FUNCTIONS ==========
 
     /**
-     * @notice Deposit stake to participate in ShowUp rounds
-     * @dev Users must stake exactly the required amount
+     * @notice Stake or top up stake for a specific group to participate in ShowUp rounds
+     * @param groupId The group to stake for
+     * @dev Users can stake initially or top up if their balance is low. Stake persists across rounds.
      */
-    function depositStake() external payable {
-        require(msg.value == stakeAmount, "Must stake exact amount");
-        require(!userStakes[msg.sender].isActive, "Already staked");
+    function stakeForGroup(uint256 groupId) external payable {
+        require(groupId > 0 && groupId <= groupCounter, "Invalid group ID");
+        require(isGroupMember[groupId][msg.sender], "Must be a group member to stake");
+        require(msg.value > 0, "Must send some ETH");
 
-        userStakes[msg.sender] = UserStake({
-            amount: msg.value,
-            joinedRound: currentRound,
-            isActive: true
-        });
+        GroupStake storage userStake = groupStakes[groupId][msg.sender];
 
-        emit StakeDeposited(msg.sender, msg.value, currentRound);
-        console.log("User staked:", msg.sender, msg.value);
+        // Add to existing stake or create new one
+        userStake.amount += msg.value;
+        userStake.isActive = true;
+
+        emit StakeDeposited(groupId, msg.sender, msg.value);
+        console.log("User staked for group:", groupId);
+        console.log("User:", msg.sender);
+        console.log("Amount:", msg.value);
+        console.log("New total stake:", userStake.amount);
+    }
+
+    /**
+     * @notice Withdraw stake from a group (only when no active round)
+     * @param groupId The group to withdraw stake from
+     */
+    function withdrawGroupStake(uint256 groupId) external hasGroupStake(groupId) {
+        require(!activeGroupRounds[groupId].isActive, "Cannot withdraw during active round");
+
+        uint256 amount = groupStakes[groupId][msg.sender].amount;
+        groupStakes[groupId][msg.sender].isActive = false;
+        groupStakes[groupId][msg.sender].amount = 0;
+
+        (bool success, ) = msg.sender.call{value: amount}("");
+        require(success, "Transfer failed");
+
+        emit StakeWithdrawn(groupId, msg.sender, amount);
     }
 
     // ========== GROUP MANAGEMENT FUNCTIONS ==========
@@ -145,7 +170,6 @@ contract ShowUpStaking {
         newGroup.name = name;
         newGroup.creator = msg.sender;
         newGroup.createdAt = block.timestamp;
-        newGroup.isActive = true;
         newGroup.memberCount = 1;
 
         // Creator automatically joins the group
@@ -166,7 +190,7 @@ contract ShowUpStaking {
      */
     function joinGroup(uint256 groupId) external {
         require(groupId > 0 && groupId <= groupCounter, "Invalid group ID");
-        require(groups[groupId].isActive, "Group is not active");
+        require(groups[groupId].memberCount > 0, "Group does not exist");
         require(!isGroupMember[groupId][msg.sender], "Already a member of this group");
 
         Group storage group = groups[groupId];
@@ -217,108 +241,152 @@ contract ShowUpStaking {
         console.log("User left group:", groupId);
         console.log("User address:", msg.sender);
 
-        // If creator leaves and group is empty, deactivate it
-        if (msg.sender == group.creator && group.memberCount == 0) {
-            group.isActive = false;
-            emit GroupDeactivated(groupId, block.timestamp);
+        // If group is now empty, clear it completely
+        if (group.memberCount == 0) {
+            delete groups[groupId];
+            console.log("Group deleted:", groupId);
         }
     }
 
     /**
-     * @notice Submit your ShowUp post with content hash
+     * @notice Submit your ShowUp post for a group's round
+     * @param groupId The group for which you're submitting
      * @param contentHash Hash of the post content (image + metadata)
      * @dev Can only be called within the submission window
      */
-    function submitPost(bytes32 contentHash) external hasStake roundIsActive {
-        require(!submissions[currentRound][msg.sender].submitted, "Already submitted");
+    function submitPost(uint256 groupId, bytes32 contentHash) external hasGroupStake(groupId) groupRoundIsActive(groupId) {
+        uint256 currentRound = activeGroupRounds[groupId].roundNumber;
+        require(!groupRoundSubmissions[groupId][currentRound][msg.sender].submitted, "Already submitted");
         require(contentHash != bytes32(0), "Invalid content hash");
 
-        submissions[currentRound][msg.sender] = Submission({
+        groupRoundSubmissions[groupId][currentRound][msg.sender] = Submission({
             contentHash: contentHash,
             timestamp: block.timestamp,
             submitted: true
         });
 
-        roundSubmitters[currentRound].push(msg.sender);
+        activeGroupRounds[groupId].submitters.push(msg.sender);
 
-        emit PostSubmitted(msg.sender, currentRound, contentHash, block.timestamp);
-        console.log("Post submitted by:", msg.sender);
-        console.log("Timestamp:", block.timestamp);
-    }
-
-    /**
-     * @notice Withdraw stake (only when no active round)
-     * @dev Users can withdraw their stake if they're not in an active round
-     */
-    function withdrawStake() external hasStake {
-        require(!roundActive, "Cannot withdraw during active round");
-
-        uint256 amount = userStakes[msg.sender].amount;
-        userStakes[msg.sender].isActive = false;
-        userStakes[msg.sender].amount = 0;
-
-        (bool success, ) = msg.sender.call{value: amount}("");
-        require(success, "Transfer failed");
-
-        emit StakeWithdrawn(msg.sender, amount);
+        emit PostSubmitted(groupId, currentRound, msg.sender, contentHash, block.timestamp);
+        console.log("Post submitted for group:", groupId);
+        console.log("Round:", currentRound);
+        console.log("User:", msg.sender);
     }
 
     // ========== ADMIN FUNCTIONS ==========
 
     /**
-     * @notice Trigger a new ShowUp notification round
-     * @dev Only owner can call. Starts a new round and records notification time
+     * @notice Trigger a new ShowUp notification round for a specific group
+     * @param groupId The group to start a round for
+     * @dev Only owner can call. Notifies ALL members but only those with sufficient stake can participate
      */
-    function triggerNotification() external onlyOwner {
-        require(!roundActive, "Round already active");
+    function triggerNotification(uint256 groupId) external onlyOwner {
+        require(groupId > 0 && groupId <= groupCounter, "Invalid group ID");
+        require(!activeGroupRounds[groupId].isActive, "Round already active for this group");
 
-        currentRound++;
-        notificationTime = block.timestamp;
-        roundActive = true;
+        groupRoundCounter[groupId]++;
+        uint256 newRound = groupRoundCounter[groupId];
 
-        // Record all current stakers as participants
-        // Note: In production, you'd want a more efficient way to track this
+        // Create new round
+        GroupRound storage round = activeGroupRounds[groupId];
+        round.roundNumber = newRound;
+        round.notificationTime = block.timestamp;
+        round.isActive = true;
 
-        emit NotificationTriggered(currentRound, notificationTime, notificationTime + submissionWindow);
-        console.log("Round triggered:", currentRound);
-        console.log("Notification time:", notificationTime);
+        // Clear previous arrays (if any)
+        delete round.notifiedMembers;
+        delete round.participants;
+        delete round.submitters;
+
+        // Process all group members
+        address[] memory members = groups[groupId].members;
+        for (uint256 i = 0; i < members.length; i++) {
+            address member = members[i];
+            GroupStake memory stake = groupStakes[groupId][member];
+
+            // All members get notified
+            round.notifiedMembers.push(member);
+
+            // Check if member has sufficient stake to participate
+            if (stake.isActive && stake.amount >= stakeAmount) {
+                // User can participate - add to participants
+                round.participants.push(member);
+                emit UserNotifiedCanParticipate(groupId, newRound, member);
+            } else {
+                // User cannot participate - needs to top up
+                uint256 currentStake = stake.amount;
+                uint256 deficit = currentStake < stakeAmount ? stakeAmount - currentStake : stakeAmount;
+                emit UserNotifiedInsufficientStake(groupId, newRound, member, currentStake, deficit);
+            }
+        }
+
+        emit NotificationTriggered(groupId, newRound, block.timestamp, block.timestamp + submissionWindow);
+        console.log("Round triggered for group:", groupId);
+        console.log("Round number:", newRound);
+        console.log("Total notified:", round.notifiedMembers.length);
+        console.log("Can participate:", round.participants.length);
     }
 
     /**
      * @notice Resolve the current round: slash late users and distribute rewards
+     * @param groupId The group whose round to resolve
      * @dev Can only be called after submission window closes
      */
-    function resolveRound() external onlyOwner {
-        require(roundActive, "No active round");
-        require(block.timestamp > notificationTime + submissionWindow, "Submission window still open");
+    function resolveRound(uint256 groupId) external onlyOwner {
+        require(groupId > 0 && groupId <= groupCounter, "Invalid group ID");
+        GroupRound storage round = activeGroupRounds[groupId];
+        require(round.isActive, "No active round for this group");
+        require(
+            block.timestamp > round.notificationTime + submissionWindow,
+            "Submission window still open"
+        );
 
+        uint256 currentRound = round.roundNumber;
         uint256 totalSlashed = 0;
-        uint256 punctualCount = roundSubmitters[currentRound].length;
+        uint256 punctualCount = round.submitters.length;
 
-        // Note: In production, you'd need to iterate through all participants
-        // For MVP, we'll slash based on submissions vs known stakers
+        // Iterate through all participants and slash those who didn't submit
+        for (uint256 i = 0; i < round.participants.length; i++) {
+            address participant = round.participants[i];
 
-        // Calculate slashing for late users
-        // This is simplified - in production you'd track all participants
-        address[] memory submitters = roundSubmitters[currentRound];
+            // Check if participant submitted on time
+            if (!groupRoundSubmissions[groupId][currentRound][participant].submitted) {
+                // User didn't submit - SLASH them
+                GroupStake storage userStake = groupStakes[groupId][participant];
+                uint256 slashAmount = (userStake.amount * slashingFraction) / 100;
+                userStake.amount -= slashAmount;
+                totalSlashed += slashAmount;
+
+                // If stake falls below minimum threshold (1% of required stake), auto-deactivate
+                if (userStake.amount < (stakeAmount / 100)) {
+                    userStake.isActive = false;
+                    console.log("Stake auto-deactivated (too low):", participant);
+                }
+
+                emit UserSlashed(groupId, currentRound, participant, slashAmount);
+                console.log("Slashed user:", participant);
+                console.log("Amount:", slashAmount);
+            }
+        }
 
         // Distribute rewards to punctual users
         if (punctualCount > 0 && totalSlashed > 0) {
             uint256 rewardPerUser = totalSlashed / punctualCount;
 
-            for (uint256 i = 0; i < submitters.length; i++) {
-                address user = submitters[i];
-                if (userStakes[user].isActive) {
-                    userStakes[user].amount += rewardPerUser;
-                    emit RewardClaimed(user, currentRound, rewardPerUser);
-                }
+            for (uint256 i = 0; i < round.submitters.length; i++) {
+                address user = round.submitters[i];
+                groupStakes[groupId][user].amount += rewardPerUser;
+                emit RewardClaimed(groupId, currentRound, user, rewardPerUser);
             }
+
+            console.log("Reward per user:", rewardPerUser);
         }
 
-        roundActive = false;
+        // Mark round as resolved
+        round.isActive = false;
 
-        emit RoundResolved(currentRound, totalSlashed, punctualCount > 0 ? totalSlashed / punctualCount : 0, punctualCount);
-        console.log("Round resolved:", currentRound);
+        emit RoundResolved(groupId, currentRound, totalSlashed, punctualCount > 0 ? totalSlashed / punctualCount : 0, punctualCount);
+        console.log("Round resolved for group:", groupId);
         console.log("Total slashed:", totalSlashed);
         console.log("Punctual users:", punctualCount);
     }
@@ -334,7 +402,6 @@ contract ShowUpStaking {
         uint256 _slashingFraction,
         uint256 _submissionWindow
     ) external onlyOwner {
-        require(!roundActive, "Cannot update during active round");
         require(_slashingFraction <= 100, "Slashing fraction too high");
         require(_submissionWindow >= 1 minutes, "Window too short");
 
@@ -346,63 +413,96 @@ contract ShowUpStaking {
     }
 
     /**
-     * @notice Emergency function to cancel current round
+     * @notice Emergency function to cancel current round for a group
+     * @param groupId The group whose round to cancel
      * @dev Only use in case of critical issues
      */
-    function cancelRound() external onlyOwner {
-        require(roundActive, "No active round");
-        roundActive = false;
-        console.log("Round cancelled:", currentRound);
+    function cancelRound(uint256 groupId) external onlyOwner {
+        require(activeGroupRounds[groupId].isActive, "No active round for this group");
+        activeGroupRounds[groupId].isActive = false;
+        console.log("Round cancelled for group:", groupId);
     }
 
     // ========== VIEW FUNCTIONS ==========
 
     /**
-     * @notice Check if user submitted in current round
+     * @notice Check if user submitted in current round for a group
+     * @param groupId The group to check
+     * @param user The user to check
      */
-    function hasSubmitted(address user) external view returns (bool) {
-        return submissions[currentRound][user].submitted;
+    function hasSubmitted(uint256 groupId, address user) external view returns (bool) {
+        uint256 currentRound = activeGroupRounds[groupId].roundNumber;
+        return groupRoundSubmissions[groupId][currentRound][user].submitted;
     }
 
     /**
-     * @notice Get submission details for a user in a specific round
+     * @notice Get submission details for a user in a specific group round
+     * @param groupId The group
+     * @param roundNumber The round number
+     * @param user The user
      */
-    function getSubmission(uint256 round, address user) external view returns (
+    function getSubmission(uint256 groupId, uint256 roundNumber, address user) external view returns (
         bytes32 contentHash,
         uint256 timestamp,
         bool submitted
     ) {
-        Submission memory sub = submissions[round][user];
+        Submission memory sub = groupRoundSubmissions[groupId][roundNumber][user];
         return (sub.contentHash, sub.timestamp, sub.submitted);
     }
 
     /**
-     * @notice Get number of submissions in current round
+     * @notice Get number of submissions in current round for a group
+     * @param groupId The group to check
      */
-    function getSubmissionCount() external view returns (uint256) {
-        return roundSubmitters[currentRound].length;
+    function getSubmissionCount(uint256 groupId) external view returns (uint256) {
+        return activeGroupRounds[groupId].submitters.length;
     }
 
     /**
-     * @notice Get time remaining in current submission window
+     * @notice Get time remaining in current submission window for a group
+     * @param groupId The group to check
      */
-    function getTimeRemaining() external view returns (uint256) {
-        if (!roundActive) return 0;
-        uint256 deadline = notificationTime + submissionWindow;
+    function getTimeRemaining(uint256 groupId) external view returns (uint256) {
+        if (!activeGroupRounds[groupId].isActive) return 0;
+        uint256 deadline = activeGroupRounds[groupId].notificationTime + submissionWindow;
         if (block.timestamp >= deadline) return 0;
         return deadline - block.timestamp;
     }
 
     /**
-     * @notice Get user's current stake info
+     * @notice Get user's stake info for a specific group
+     * @param groupId The group
+     * @param user The user
      */
-    function getUserStake(address user) external view returns (
+    function getGroupStake(uint256 groupId, address user) external view returns (
         uint256 amount,
-        uint256 joinedRound,
         bool isActive
     ) {
-        UserStake memory stake = userStakes[user];
-        return (stake.amount, stake.joinedRound, stake.isActive);
+        GroupStake memory stake = groupStakes[groupId][user];
+        return (stake.amount, stake.isActive);
+    }
+
+    /**
+     * @notice Get current round info for a group
+     * @param groupId The group
+     */
+    function getGroupRoundInfo(uint256 groupId) external view returns (
+        uint256 roundNumber,
+        uint256 notificationTime,
+        bool isActive,
+        uint256 notifiedCount,
+        uint256 participantCount,
+        uint256 submitterCount
+    ) {
+        GroupRound memory round = activeGroupRounds[groupId];
+        return (
+            round.roundNumber,
+            round.notificationTime,
+            round.isActive,
+            round.notifiedMembers.length,
+            round.participants.length,
+            round.submitters.length
+        );
     }
 
     /**
@@ -414,18 +514,17 @@ contract ShowUpStaking {
         string memory name,
         address creator,
         uint256 memberCount,
-        uint256 createdAt,
-        bool isActive
+        uint256 createdAt
     ) {
         require(groupId > 0 && groupId <= groupCounter, "Invalid group ID");
+        require(groups[groupId].memberCount > 0, "Group does not exist");
         Group memory group = groups[groupId];
         return (
             group.groupId,
             group.name,
             group.creator,
             group.memberCount,
-            group.createdAt,
-            group.isActive
+            group.createdAt
         );
     }
 
@@ -462,9 +561,161 @@ contract ShowUpStaking {
         return groupCounter;
     }
 
-    // ========== RECEIVE FUNCTION ==========
+    /**
+     * @notice Check if a user needs to top up their stake for a group
+     * @param groupId The group to check
+     * @param user The user to check
+     * @return needsTopUp True if user's stake is below required amount
+     * @return currentStake User's current stake amount
+     * @return deficit Amount needed to reach minimum stake
+     */
+    function needsStakeTopUp(uint256 groupId, address user) external view returns (
+        bool needsTopUp,
+        uint256 currentStake,
+        uint256 deficit
+    ) {
+        GroupStake memory stake = groupStakes[groupId][user];
+        currentStake = stake.amount;
 
-    receive() external payable {
-        rewardPool += msg.value;
+        if (!stake.isActive || currentStake < stakeAmount) {
+            needsTopUp = true;
+            deficit = currentStake < stakeAmount ? stakeAmount - currentStake : stakeAmount;
+        } else {
+            needsTopUp = false;
+            deficit = 0;
+        }
+
+        return (needsTopUp, currentStake, deficit);
+    }
+
+    /**
+     * @notice Check if a user can participate in the current round for a group
+     * @param groupId The group to check
+     * @param user The user to check
+     * @return canParticipate True if user can submit/view posts
+     * @return reason Explanation of why or why not
+     */
+    function canParticipateInRound(uint256 groupId, address user) external view returns (
+        bool canParticipate,
+        string memory reason
+    ) {
+        // Check if user is a group member
+        if (!isGroupMember[groupId][user]) {
+            return (false, "Not a member of this group");
+        }
+
+        // Check if there's an active round
+        GroupRound memory round = activeGroupRounds[groupId];
+        if (!round.isActive) {
+            return (false, "No active round");
+        }
+
+        // Check if submission window has closed
+        if (block.timestamp > round.notificationTime + submissionWindow) {
+            return (false, "Submission window closed");
+        }
+
+        // Check if user has sufficient stake
+        GroupStake memory stake = groupStakes[groupId][user];
+        if (!stake.isActive || stake.amount < stakeAmount) {
+            uint256 deficit = stake.amount < stakeAmount ? stakeAmount - stake.amount : stakeAmount;
+            return (false, string(abi.encodePacked("Insufficient stake. Need to top up ", _uintToString(deficit), " wei")));
+        }
+
+        return (true, "Can participate");
+    }
+
+    /**
+     * @notice Check if a user can view posts in the current round for a group
+     * @param groupId The group to check
+     * @param user The user to check
+     * @return canView True if user can view posts
+     * @return reason Explanation of why or why not
+     */
+    function canViewRoundPosts(uint256 groupId, address user) external view returns (
+        bool canView,
+        string memory reason
+    ) {
+        // Check if user is a group member
+        if (!isGroupMember[groupId][user]) {
+            return (false, "Not a member of this group");
+        }
+
+        // Check if there's an active round
+        GroupRound memory round = activeGroupRounds[groupId];
+        if (!round.isActive) {
+            return (false, "No active round");
+        }
+
+        // Check if user has sufficient stake to be a participant
+        GroupStake memory stake = groupStakes[groupId][user];
+        if (!stake.isActive || stake.amount < stakeAmount) {
+            uint256 deficit = stake.amount < stakeAmount ? stakeAmount - stake.amount : stakeAmount;
+            return (false, string(abi.encodePacked("Cannot view posts. Need to stake ", _uintToString(deficit), " wei to participate")));
+        }
+
+        return (true, "Can view posts");
+    }
+
+    /**
+     * @notice Get user's participation status for current round
+     * @param groupId The group to check
+     * @param user The user to check
+     * @return isNotified User received notification
+     * @return isParticipant User has sufficient stake to participate
+     * @return hasSubmitted User has submitted their post
+     */
+    function getUserRoundStatus(uint256 groupId, address user) external view returns (
+        bool isNotified,
+        bool isParticipant,
+        bool hasSubmitted
+    ) {
+        GroupRound memory round = activeGroupRounds[groupId];
+        if (!round.isActive) {
+            return (false, false, false);
+        }
+
+        uint256 currentRound = round.roundNumber;
+
+        // Check if user is in notified members
+        for (uint256 i = 0; i < round.notifiedMembers.length; i++) {
+            if (round.notifiedMembers[i] == user) {
+                isNotified = true;
+                break;
+            }
+        }
+
+        // Check if user is in participants
+        for (uint256 i = 0; i < round.participants.length; i++) {
+            if (round.participants[i] == user) {
+                isParticipant = true;
+                break;
+            }
+        }
+
+        // Check if user has submitted
+        hasSubmitted = groupRoundSubmissions[groupId][currentRound][user].submitted;
+
+        return (isNotified, isParticipant, hasSubmitted);
+    }
+
+    // Helper function to convert uint to string
+    function _uintToString(uint256 value) internal pure returns (string memory) {
+        if (value == 0) {
+            return "0";
+        }
+        uint256 temp = value;
+        uint256 digits;
+        while (temp != 0) {
+            digits++;
+            temp /= 10;
+        }
+        bytes memory buffer = new bytes(digits);
+        while (value != 0) {
+            digits -= 1;
+            buffer[digits] = bytes1(uint8(48 + uint256(value % 10)));
+            value /= 10;
+        }
+        return string(buffer);
     }
 }
