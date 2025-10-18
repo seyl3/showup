@@ -151,7 +151,7 @@ const deployedContracts = {
       deployedOnBlock: 1,
     },
     ShowUpStaking: {
-      address: "0xa15bb66138824a1c7167f5e85b957d04dd34e468",
+      address: "0x8ce361602b935680e8dec218b820ff5056beb7af",
       abi: [
         {
           type: "constructor",
@@ -165,13 +165,102 @@ const deployedContracts = {
           stateMutability: "nonpayable",
         },
         {
-          type: "receive",
-          stateMutability: "payable",
+          type: "function",
+          name: "activeGroupRounds",
+          inputs: [
+            {
+              name: "",
+              type: "uint256",
+              internalType: "uint256",
+            },
+          ],
+          outputs: [
+            {
+              name: "roundNumber",
+              type: "uint256",
+              internalType: "uint256",
+            },
+            {
+              name: "notificationTime",
+              type: "uint256",
+              internalType: "uint256",
+            },
+            {
+              name: "isActive",
+              type: "bool",
+              internalType: "bool",
+            },
+          ],
+          stateMutability: "view",
+        },
+        {
+          type: "function",
+          name: "canParticipateInRound",
+          inputs: [
+            {
+              name: "groupId",
+              type: "uint256",
+              internalType: "uint256",
+            },
+            {
+              name: "user",
+              type: "address",
+              internalType: "address",
+            },
+          ],
+          outputs: [
+            {
+              name: "canParticipate",
+              type: "bool",
+              internalType: "bool",
+            },
+            {
+              name: "reason",
+              type: "string",
+              internalType: "string",
+            },
+          ],
+          stateMutability: "view",
+        },
+        {
+          type: "function",
+          name: "canViewRoundPosts",
+          inputs: [
+            {
+              name: "groupId",
+              type: "uint256",
+              internalType: "uint256",
+            },
+            {
+              name: "user",
+              type: "address",
+              internalType: "address",
+            },
+          ],
+          outputs: [
+            {
+              name: "canView",
+              type: "bool",
+              internalType: "bool",
+            },
+            {
+              name: "reason",
+              type: "string",
+              internalType: "string",
+            },
+          ],
+          stateMutability: "view",
         },
         {
           type: "function",
           name: "cancelRound",
-          inputs: [],
+          inputs: [
+            {
+              name: "groupId",
+              type: "uint256",
+              internalType: "uint256",
+            },
+          ],
           outputs: [],
           stateMutability: "nonpayable",
         },
@@ -193,26 +282,6 @@ const deployedContracts = {
             },
           ],
           stateMutability: "nonpayable",
-        },
-        {
-          type: "function",
-          name: "currentRound",
-          inputs: [],
-          outputs: [
-            {
-              name: "",
-              type: "uint256",
-              internalType: "uint256",
-            },
-          ],
-          stateMutability: "view",
-        },
-        {
-          type: "function",
-          name: "depositStake",
-          inputs: [],
-          outputs: [],
-          stateMutability: "payable",
         },
         {
           type: "function",
@@ -250,11 +319,6 @@ const deployedContracts = {
               type: "uint256",
               internalType: "uint256",
             },
-            {
-              name: "isActive",
-              type: "bool",
-              internalType: "bool",
-            },
           ],
           stateMutability: "view",
         },
@@ -279,10 +343,88 @@ const deployedContracts = {
         },
         {
           type: "function",
+          name: "getGroupRoundInfo",
+          inputs: [
+            {
+              name: "groupId",
+              type: "uint256",
+              internalType: "uint256",
+            },
+          ],
+          outputs: [
+            {
+              name: "roundNumber",
+              type: "uint256",
+              internalType: "uint256",
+            },
+            {
+              name: "notificationTime",
+              type: "uint256",
+              internalType: "uint256",
+            },
+            {
+              name: "isActive",
+              type: "bool",
+              internalType: "bool",
+            },
+            {
+              name: "notifiedCount",
+              type: "uint256",
+              internalType: "uint256",
+            },
+            {
+              name: "participantCount",
+              type: "uint256",
+              internalType: "uint256",
+            },
+            {
+              name: "submitterCount",
+              type: "uint256",
+              internalType: "uint256",
+            },
+          ],
+          stateMutability: "view",
+        },
+        {
+          type: "function",
+          name: "getGroupStake",
+          inputs: [
+            {
+              name: "groupId",
+              type: "uint256",
+              internalType: "uint256",
+            },
+            {
+              name: "user",
+              type: "address",
+              internalType: "address",
+            },
+          ],
+          outputs: [
+            {
+              name: "amount",
+              type: "uint256",
+              internalType: "uint256",
+            },
+            {
+              name: "isActive",
+              type: "bool",
+              internalType: "bool",
+            },
+          ],
+          stateMutability: "view",
+        },
+        {
+          type: "function",
           name: "getSubmission",
           inputs: [
             {
-              name: "round",
+              name: "groupId",
+              type: "uint256",
+              internalType: "uint256",
+            },
+            {
+              name: "roundNumber",
               type: "uint256",
               internalType: "uint256",
             },
@@ -314,7 +456,13 @@ const deployedContracts = {
         {
           type: "function",
           name: "getSubmissionCount",
-          inputs: [],
+          inputs: [
+            {
+              name: "groupId",
+              type: "uint256",
+              internalType: "uint256",
+            },
+          ],
           outputs: [
             {
               name: "",
@@ -327,7 +475,13 @@ const deployedContracts = {
         {
           type: "function",
           name: "getTimeRemaining",
-          inputs: [],
+          inputs: [
+            {
+              name: "groupId",
+              type: "uint256",
+              internalType: "uint256",
+            },
+          ],
           outputs: [
             {
               name: "",
@@ -371,8 +525,13 @@ const deployedContracts = {
         },
         {
           type: "function",
-          name: "getUserStake",
+          name: "getUserRoundStatus",
           inputs: [
+            {
+              name: "groupId",
+              type: "uint256",
+              internalType: "uint256",
+            },
             {
               name: "user",
               type: "address",
@@ -381,17 +540,17 @@ const deployedContracts = {
           ],
           outputs: [
             {
-              name: "amount",
-              type: "uint256",
-              internalType: "uint256",
+              name: "isNotified",
+              type: "bool",
+              internalType: "bool",
             },
             {
-              name: "joinedRound",
-              type: "uint256",
-              internalType: "uint256",
+              name: "isParticipant",
+              type: "bool",
+              internalType: "bool",
             },
             {
-              name: "isActive",
+              name: "hasSubmitted",
               type: "bool",
               internalType: "bool",
             },
@@ -407,6 +566,93 @@ const deployedContracts = {
               name: "",
               type: "uint256",
               internalType: "uint256",
+            },
+          ],
+          stateMutability: "view",
+        },
+        {
+          type: "function",
+          name: "groupRoundCounter",
+          inputs: [
+            {
+              name: "",
+              type: "uint256",
+              internalType: "uint256",
+            },
+          ],
+          outputs: [
+            {
+              name: "",
+              type: "uint256",
+              internalType: "uint256",
+            },
+          ],
+          stateMutability: "view",
+        },
+        {
+          type: "function",
+          name: "groupRoundSubmissions",
+          inputs: [
+            {
+              name: "",
+              type: "uint256",
+              internalType: "uint256",
+            },
+            {
+              name: "",
+              type: "uint256",
+              internalType: "uint256",
+            },
+            {
+              name: "",
+              type: "address",
+              internalType: "address",
+            },
+          ],
+          outputs: [
+            {
+              name: "contentHash",
+              type: "bytes32",
+              internalType: "bytes32",
+            },
+            {
+              name: "timestamp",
+              type: "uint256",
+              internalType: "uint256",
+            },
+            {
+              name: "submitted",
+              type: "bool",
+              internalType: "bool",
+            },
+          ],
+          stateMutability: "view",
+        },
+        {
+          type: "function",
+          name: "groupStakes",
+          inputs: [
+            {
+              name: "",
+              type: "uint256",
+              internalType: "uint256",
+            },
+            {
+              name: "",
+              type: "address",
+              internalType: "address",
+            },
+          ],
+          outputs: [
+            {
+              name: "amount",
+              type: "uint256",
+              internalType: "uint256",
+            },
+            {
+              name: "isActive",
+              type: "bool",
+              internalType: "bool",
             },
           ],
           stateMutability: "view",
@@ -443,11 +689,6 @@ const deployedContracts = {
               internalType: "uint256",
             },
             {
-              name: "isActive",
-              type: "bool",
-              internalType: "bool",
-            },
-            {
               name: "memberCount",
               type: "uint256",
               internalType: "uint256",
@@ -459,6 +700,11 @@ const deployedContracts = {
           type: "function",
           name: "hasSubmitted",
           inputs: [
+            {
+              name: "groupId",
+              type: "uint256",
+              internalType: "uint256",
+            },
             {
               name: "user",
               type: "address",
@@ -550,11 +796,32 @@ const deployedContracts = {
         },
         {
           type: "function",
-          name: "notificationTime",
-          inputs: [],
+          name: "needsStakeTopUp",
+          inputs: [
+            {
+              name: "groupId",
+              type: "uint256",
+              internalType: "uint256",
+            },
+            {
+              name: "user",
+              type: "address",
+              internalType: "address",
+            },
+          ],
           outputs: [
             {
-              name: "",
+              name: "needsTopUp",
+              type: "bool",
+              internalType: "bool",
+            },
+            {
+              name: "currentStake",
+              type: "uint256",
+              internalType: "uint256",
+            },
+            {
+              name: "deficit",
               type: "uint256",
               internalType: "uint256",
             },
@@ -577,83 +844,15 @@ const deployedContracts = {
         {
           type: "function",
           name: "resolveRound",
-          inputs: [],
+          inputs: [
+            {
+              name: "groupId",
+              type: "uint256",
+              internalType: "uint256",
+            },
+          ],
           outputs: [],
           stateMutability: "nonpayable",
-        },
-        {
-          type: "function",
-          name: "rewardPool",
-          inputs: [],
-          outputs: [
-            {
-              name: "",
-              type: "uint256",
-              internalType: "uint256",
-            },
-          ],
-          stateMutability: "view",
-        },
-        {
-          type: "function",
-          name: "roundActive",
-          inputs: [],
-          outputs: [
-            {
-              name: "",
-              type: "bool",
-              internalType: "bool",
-            },
-          ],
-          stateMutability: "view",
-        },
-        {
-          type: "function",
-          name: "roundParticipants",
-          inputs: [
-            {
-              name: "",
-              type: "uint256",
-              internalType: "uint256",
-            },
-            {
-              name: "",
-              type: "uint256",
-              internalType: "uint256",
-            },
-          ],
-          outputs: [
-            {
-              name: "",
-              type: "address",
-              internalType: "address",
-            },
-          ],
-          stateMutability: "view",
-        },
-        {
-          type: "function",
-          name: "roundSubmitters",
-          inputs: [
-            {
-              name: "",
-              type: "uint256",
-              internalType: "uint256",
-            },
-            {
-              name: "",
-              type: "uint256",
-              internalType: "uint256",
-            },
-          ],
-          outputs: [
-            {
-              name: "",
-              type: "address",
-              internalType: "address",
-            },
-          ],
-          stateMutability: "view",
         },
         {
           type: "function",
@@ -683,6 +882,19 @@ const deployedContracts = {
         },
         {
           type: "function",
+          name: "stakeForGroup",
+          inputs: [
+            {
+              name: "groupId",
+              type: "uint256",
+              internalType: "uint256",
+            },
+          ],
+          outputs: [],
+          stateMutability: "payable",
+        },
+        {
+          type: "function",
           name: "submissionWindow",
           inputs: [],
           outputs: [
@@ -696,42 +908,13 @@ const deployedContracts = {
         },
         {
           type: "function",
-          name: "submissions",
-          inputs: [
-            {
-              name: "",
-              type: "uint256",
-              internalType: "uint256",
-            },
-            {
-              name: "",
-              type: "address",
-              internalType: "address",
-            },
-          ],
-          outputs: [
-            {
-              name: "contentHash",
-              type: "bytes32",
-              internalType: "bytes32",
-            },
-            {
-              name: "timestamp",
-              type: "uint256",
-              internalType: "uint256",
-            },
-            {
-              name: "submitted",
-              type: "bool",
-              internalType: "bool",
-            },
-          ],
-          stateMutability: "view",
-        },
-        {
-          type: "function",
           name: "submitPost",
           inputs: [
+            {
+              name: "groupId",
+              type: "uint256",
+              internalType: "uint256",
+            },
             {
               name: "contentHash",
               type: "bytes32",
@@ -744,7 +927,13 @@ const deployedContracts = {
         {
           type: "function",
           name: "triggerNotification",
-          inputs: [],
+          inputs: [
+            {
+              name: "groupId",
+              type: "uint256",
+              internalType: "uint256",
+            },
+          ],
           outputs: [],
           stateMutability: "nonpayable",
         },
@@ -797,37 +986,14 @@ const deployedContracts = {
         },
         {
           type: "function",
-          name: "userStakes",
+          name: "withdrawGroupStake",
           inputs: [
             {
-              name: "",
-              type: "address",
-              internalType: "address",
-            },
-          ],
-          outputs: [
-            {
-              name: "amount",
+              name: "groupId",
               type: "uint256",
               internalType: "uint256",
             },
-            {
-              name: "joinedRound",
-              type: "uint256",
-              internalType: "uint256",
-            },
-            {
-              name: "isActive",
-              type: "bool",
-              internalType: "bool",
-            },
           ],
-          stateMutability: "view",
-        },
-        {
-          type: "function",
-          name: "withdrawStake",
-          inputs: [],
           outputs: [],
           stateMutability: "nonpayable",
         },
@@ -864,7 +1030,7 @@ const deployedContracts = {
         },
         {
           type: "event",
-          name: "GroupDeactivated",
+          name: "NotificationTriggered",
           inputs: [
             {
               name: "groupId",
@@ -873,20 +1039,7 @@ const deployedContracts = {
               internalType: "uint256",
             },
             {
-              name: "timestamp",
-              type: "uint256",
-              indexed: false,
-              internalType: "uint256",
-            },
-          ],
-          anonymous: false,
-        },
-        {
-          type: "event",
-          name: "NotificationTriggered",
-          inputs: [
-            {
-              name: "round",
+              name: "roundNumber",
               type: "uint256",
               indexed: true,
               internalType: "uint256",
@@ -936,16 +1089,22 @@ const deployedContracts = {
           name: "PostSubmitted",
           inputs: [
             {
+              name: "groupId",
+              type: "uint256",
+              indexed: true,
+              internalType: "uint256",
+            },
+            {
+              name: "roundNumber",
+              type: "uint256",
+              indexed: true,
+              internalType: "uint256",
+            },
+            {
               name: "user",
               type: "address",
               indexed: true,
               internalType: "address",
-            },
-            {
-              name: "round",
-              type: "uint256",
-              indexed: true,
-              internalType: "uint256",
             },
             {
               name: "contentHash",
@@ -967,16 +1126,22 @@ const deployedContracts = {
           name: "RewardClaimed",
           inputs: [
             {
+              name: "groupId",
+              type: "uint256",
+              indexed: true,
+              internalType: "uint256",
+            },
+            {
+              name: "roundNumber",
+              type: "uint256",
+              indexed: true,
+              internalType: "uint256",
+            },
+            {
               name: "user",
               type: "address",
               indexed: true,
               internalType: "address",
-            },
-            {
-              name: "round",
-              type: "uint256",
-              indexed: true,
-              internalType: "uint256",
             },
             {
               name: "amount",
@@ -992,7 +1157,13 @@ const deployedContracts = {
           name: "RoundResolved",
           inputs: [
             {
-              name: "round",
+              name: "groupId",
+              type: "uint256",
+              indexed: true,
+              internalType: "uint256",
+            },
+            {
+              name: "roundNumber",
               type: "uint256",
               indexed: true,
               internalType: "uint256",
@@ -1023,6 +1194,12 @@ const deployedContracts = {
           name: "StakeDeposited",
           inputs: [
             {
+              name: "groupId",
+              type: "uint256",
+              indexed: true,
+              internalType: "uint256",
+            },
+            {
               name: "user",
               type: "address",
               indexed: true,
@@ -1034,12 +1211,6 @@ const deployedContracts = {
               indexed: false,
               internalType: "uint256",
             },
-            {
-              name: "round",
-              type: "uint256",
-              indexed: false,
-              internalType: "uint256",
-            },
           ],
           anonymous: false,
         },
@@ -1047,6 +1218,12 @@ const deployedContracts = {
           type: "event",
           name: "StakeWithdrawn",
           inputs: [
+            {
+              name: "groupId",
+              type: "uint256",
+              indexed: true,
+              internalType: "uint256",
+            },
             {
               name: "user",
               type: "address",
@@ -1114,8 +1291,45 @@ const deployedContracts = {
         },
         {
           type: "event",
-          name: "UserSlashed",
+          name: "UserNotifiedCanParticipate",
           inputs: [
+            {
+              name: "groupId",
+              type: "uint256",
+              indexed: true,
+              internalType: "uint256",
+            },
+            {
+              name: "roundNumber",
+              type: "uint256",
+              indexed: true,
+              internalType: "uint256",
+            },
+            {
+              name: "user",
+              type: "address",
+              indexed: true,
+              internalType: "address",
+            },
+          ],
+          anonymous: false,
+        },
+        {
+          type: "event",
+          name: "UserNotifiedInsufficientStake",
+          inputs: [
+            {
+              name: "groupId",
+              type: "uint256",
+              indexed: true,
+              internalType: "uint256",
+            },
+            {
+              name: "roundNumber",
+              type: "uint256",
+              indexed: true,
+              internalType: "uint256",
+            },
             {
               name: "user",
               type: "address",
@@ -1123,10 +1337,41 @@ const deployedContracts = {
               internalType: "address",
             },
             {
-              name: "round",
+              name: "currentStake",
+              type: "uint256",
+              indexed: false,
+              internalType: "uint256",
+            },
+            {
+              name: "deficit",
+              type: "uint256",
+              indexed: false,
+              internalType: "uint256",
+            },
+          ],
+          anonymous: false,
+        },
+        {
+          type: "event",
+          name: "UserSlashed",
+          inputs: [
+            {
+              name: "groupId",
               type: "uint256",
               indexed: true,
               internalType: "uint256",
+            },
+            {
+              name: "roundNumber",
+              type: "uint256",
+              indexed: true,
+              internalType: "uint256",
+            },
+            {
+              name: "user",
+              type: "address",
+              indexed: true,
+              internalType: "address",
             },
             {
               name: "amount",
@@ -1137,9 +1382,114 @@ const deployedContracts = {
           ],
           anonymous: false,
         },
+        {
+          type: "error",
+          name: "AlreadyMember",
+          inputs: [],
+        },
+        {
+          type: "error",
+          name: "AlreadySubmitted",
+          inputs: [],
+        },
+        {
+          type: "error",
+          name: "CannotWithdrawDuringRound",
+          inputs: [],
+        },
+        {
+          type: "error",
+          name: "GroupDoesNotExist",
+          inputs: [],
+        },
+        {
+          type: "error",
+          name: "GroupNameEmpty",
+          inputs: [],
+        },
+        {
+          type: "error",
+          name: "GroupNameTooLong",
+          inputs: [],
+        },
+        {
+          type: "error",
+          name: "InsufficientStake",
+          inputs: [],
+        },
+        {
+          type: "error",
+          name: "InvalidContentHash",
+          inputs: [],
+        },
+        {
+          type: "error",
+          name: "InvalidGroupId",
+          inputs: [],
+        },
+        {
+          type: "error",
+          name: "MustBeGroupMember",
+          inputs: [],
+        },
+        {
+          type: "error",
+          name: "MustSendETH",
+          inputs: [],
+        },
+        {
+          type: "error",
+          name: "NoActiveRound",
+          inputs: [],
+        },
+        {
+          type: "error",
+          name: "NoActiveStake",
+          inputs: [],
+        },
+        {
+          type: "error",
+          name: "NotMember",
+          inputs: [],
+        },
+        {
+          type: "error",
+          name: "NotOwner",
+          inputs: [],
+        },
+        {
+          type: "error",
+          name: "RoundAlreadyActive",
+          inputs: [],
+        },
+        {
+          type: "error",
+          name: "SlashingTooHigh",
+          inputs: [],
+        },
+        {
+          type: "error",
+          name: "SubmissionWindowClosed",
+          inputs: [],
+        },
+        {
+          type: "error",
+          name: "SubmissionWindowStillOpen",
+          inputs: [],
+        },
+        {
+          type: "error",
+          name: "TransferFailed",
+          inputs: [],
+        },
+        {
+          type: "error",
+          name: "WindowTooShort",
+          inputs: [],
+        },
       ],
       inheritedFunctions: {},
-      deployedOnBlock: 4,
+      deployedOnBlock: 16,
     },
   },
 } as const;

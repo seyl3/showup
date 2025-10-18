@@ -9,6 +9,30 @@ import "forge-std/console.sol";
  * @dev Users stake tokens, and those who don't post on time get slashed
  */
 contract ShowUpStaking {
+    // ========== CUSTOM ERRORS ==========
+
+    error NotOwner();
+    error InvalidGroupId();
+    error GroupDoesNotExist();
+    error NoActiveStake();
+    error InsufficientStake();
+    error NoActiveRound();
+    error SubmissionWindowClosed();
+    error MustBeGroupMember();
+    error MustSendETH();
+    error CannotWithdrawDuringRound();
+    error TransferFailed();
+    error GroupNameEmpty();
+    error GroupNameTooLong();
+    error AlreadyMember();
+    error NotMember();
+    error RoundAlreadyActive();
+    error SubmissionWindowStillOpen();
+    error AlreadySubmitted();
+    error InvalidContentHash();
+    error SlashingTooHigh();
+    error WindowTooShort();
+
     // ========== STATE VARIABLES ==========
 
     address public immutable owner;
@@ -83,22 +107,21 @@ contract ShowUpStaking {
     // ========== MODIFIERS ==========
 
     modifier onlyOwner() {
-        require(msg.sender == owner, "Not the owner");
+        if (msg.sender != owner) revert NotOwner();
         _;
     }
 
     modifier hasGroupStake(uint256 groupId) {
-        require(groupStakes[groupId][msg.sender].isActive, "No active stake for this group");
-        require(groupStakes[groupId][msg.sender].amount >= stakeAmount, "Insufficient stake");
+        if (!groupStakes[groupId][msg.sender].isActive) revert NoActiveStake();
+        if (groupStakes[groupId][msg.sender].amount < stakeAmount) revert InsufficientStake();
         _;
     }
 
     modifier groupRoundIsActive(uint256 groupId) {
-        require(activeGroupRounds[groupId].isActive, "No active round for this group");
-        require(
-            block.timestamp <= activeGroupRounds[groupId].notificationTime + submissionWindow,
-            "Submission window closed"
-        );
+        if (!activeGroupRounds[groupId].isActive) revert NoActiveRound();
+        if (block.timestamp > activeGroupRounds[groupId].notificationTime + submissionWindow) {
+            revert SubmissionWindowClosed();
+        }
         _;
     }
 
@@ -117,9 +140,9 @@ contract ShowUpStaking {
      * @dev Users can stake initially or top up if their balance is low. Stake persists across rounds.
      */
     function stakeForGroup(uint256 groupId) external payable {
-        require(groupId > 0 && groupId <= groupCounter, "Invalid group ID");
-        require(isGroupMember[groupId][msg.sender], "Must be a group member to stake");
-        require(msg.value > 0, "Must send some ETH");
+        if (groupId == 0 || groupId > groupCounter) revert InvalidGroupId();
+        if (!isGroupMember[groupId][msg.sender]) revert MustBeGroupMember();
+        if (msg.value == 0) revert MustSendETH();
 
         GroupStake storage userStake = groupStakes[groupId][msg.sender];
 
@@ -139,14 +162,14 @@ contract ShowUpStaking {
      * @param groupId The group to withdraw stake from
      */
     function withdrawGroupStake(uint256 groupId) external hasGroupStake(groupId) {
-        require(!activeGroupRounds[groupId].isActive, "Cannot withdraw during active round");
+        if (activeGroupRounds[groupId].isActive) revert CannotWithdrawDuringRound();
 
         uint256 amount = groupStakes[groupId][msg.sender].amount;
         groupStakes[groupId][msg.sender].isActive = false;
         groupStakes[groupId][msg.sender].amount = 0;
 
         (bool success, ) = msg.sender.call{value: amount}("");
-        require(success, "Transfer failed");
+        if (!success) revert TransferFailed();
 
         emit StakeWithdrawn(groupId, msg.sender, amount);
     }
@@ -159,8 +182,8 @@ contract ShowUpStaking {
      * @return groupId The ID of the newly created group
      */
     function createGroup(string memory name) external returns (uint256) {
-        require(bytes(name).length > 0, "Group name cannot be empty");
-        require(bytes(name).length <= 50, "Group name too long");
+        if (bytes(name).length == 0) revert GroupNameEmpty();
+        if (bytes(name).length > 50) revert GroupNameTooLong();
 
         groupCounter++;
         uint256 newGroupId = groupCounter;
@@ -189,9 +212,9 @@ contract ShowUpStaking {
      * @param groupId The ID of the group to join
      */
     function joinGroup(uint256 groupId) external {
-        require(groupId > 0 && groupId <= groupCounter, "Invalid group ID");
-        require(groups[groupId].memberCount > 0, "Group does not exist");
-        require(!isGroupMember[groupId][msg.sender], "Already a member of this group");
+        if (groupId == 0 || groupId > groupCounter) revert InvalidGroupId();
+        if (groups[groupId].memberCount == 0) revert GroupDoesNotExist();
+        if (isGroupMember[groupId][msg.sender]) revert AlreadyMember();
 
         Group storage group = groups[groupId];
         group.members.push(msg.sender);
@@ -209,8 +232,8 @@ contract ShowUpStaking {
      * @param groupId The ID of the group to leave
      */
     function leaveGroup(uint256 groupId) external {
-        require(groupId > 0 && groupId <= groupCounter, "Invalid group ID");
-        require(isGroupMember[groupId][msg.sender], "Not a member of this group");
+        if (groupId == 0 || groupId > groupCounter) revert InvalidGroupId();
+        if (!isGroupMember[groupId][msg.sender]) revert NotMember();
 
         Group storage group = groups[groupId];
 
@@ -256,8 +279,8 @@ contract ShowUpStaking {
      */
     function submitPost(uint256 groupId, bytes32 contentHash) external hasGroupStake(groupId) groupRoundIsActive(groupId) {
         uint256 currentRound = activeGroupRounds[groupId].roundNumber;
-        require(!groupRoundSubmissions[groupId][currentRound][msg.sender].submitted, "Already submitted");
-        require(contentHash != bytes32(0), "Invalid content hash");
+        if (groupRoundSubmissions[groupId][currentRound][msg.sender].submitted) revert AlreadySubmitted();
+        if (contentHash == bytes32(0)) revert InvalidContentHash();
 
         groupRoundSubmissions[groupId][currentRound][msg.sender] = Submission({
             contentHash: contentHash,
@@ -281,8 +304,8 @@ contract ShowUpStaking {
      * @dev Only owner can call. Notifies ALL members but only those with sufficient stake can participate
      */
     function triggerNotification(uint256 groupId) external onlyOwner {
-        require(groupId > 0 && groupId <= groupCounter, "Invalid group ID");
-        require(!activeGroupRounds[groupId].isActive, "Round already active for this group");
+        if (groupId == 0 || groupId > groupCounter) revert InvalidGroupId();
+        if (activeGroupRounds[groupId].isActive) revert RoundAlreadyActive();
 
         groupRoundCounter[groupId]++;
         uint256 newRound = groupRoundCounter[groupId];
@@ -333,13 +356,12 @@ contract ShowUpStaking {
      * @dev Can only be called after submission window closes
      */
     function resolveRound(uint256 groupId) external onlyOwner {
-        require(groupId > 0 && groupId <= groupCounter, "Invalid group ID");
+        if (groupId == 0 || groupId > groupCounter) revert InvalidGroupId();
         GroupRound storage round = activeGroupRounds[groupId];
-        require(round.isActive, "No active round for this group");
-        require(
-            block.timestamp > round.notificationTime + submissionWindow,
-            "Submission window still open"
-        );
+        if (!round.isActive) revert NoActiveRound();
+        if (block.timestamp <= round.notificationTime + submissionWindow) {
+            revert SubmissionWindowStillOpen();
+        }
 
         uint256 currentRound = round.roundNumber;
         uint256 totalSlashed = 0;
@@ -402,8 +424,8 @@ contract ShowUpStaking {
         uint256 _slashingFraction,
         uint256 _submissionWindow
     ) external onlyOwner {
-        require(_slashingFraction <= 100, "Slashing fraction too high");
-        require(_submissionWindow >= 1 minutes, "Window too short");
+        if (_slashingFraction > 100) revert SlashingTooHigh();
+        if (_submissionWindow < 1 minutes) revert WindowTooShort();
 
         stakeAmount = _stakeAmount;
         slashingFraction = _slashingFraction;
@@ -418,7 +440,7 @@ contract ShowUpStaking {
      * @dev Only use in case of critical issues
      */
     function cancelRound(uint256 groupId) external onlyOwner {
-        require(activeGroupRounds[groupId].isActive, "No active round for this group");
+        if (!activeGroupRounds[groupId].isActive) revert NoActiveRound();
         activeGroupRounds[groupId].isActive = false;
         console.log("Round cancelled for group:", groupId);
     }
@@ -516,8 +538,8 @@ contract ShowUpStaking {
         uint256 memberCount,
         uint256 createdAt
     ) {
-        require(groupId > 0 && groupId <= groupCounter, "Invalid group ID");
-        require(groups[groupId].memberCount > 0, "Group does not exist");
+        if (groupId == 0 || groupId > groupCounter) revert InvalidGroupId();
+        if (groups[groupId].memberCount == 0) revert GroupDoesNotExist();
         Group memory group = groups[groupId];
         return (
             group.groupId,
@@ -533,7 +555,7 @@ contract ShowUpStaking {
      * @param groupId The ID of the group
      */
     function getGroupMembers(uint256 groupId) external view returns (address[] memory) {
-        require(groupId > 0 && groupId <= groupCounter, "Invalid group ID");
+        if (groupId == 0 || groupId > groupCounter) revert InvalidGroupId();
         return groups[groupId].members;
     }
 
