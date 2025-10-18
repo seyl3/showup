@@ -1,10 +1,10 @@
 "use client";
 
-import { useHardcodedAccount } from "~~/contexts/HardcodedAccountContext";
-import { usePublicClient, useWalletClient } from "wagmi";
 import { useMemo } from "react";
-import { createWalletClient, http, WalletClient } from "viem";
+import { WalletClient, createWalletClient, http } from "viem";
 import { foundry } from "viem/chains";
+import { usePublicClient, useWalletClient } from "wagmi";
+import { useHardcodedAccount } from "~~/contexts/HardcodedAccountContext";
 
 /**
  * Custom hook that returns the hardcoded account as if it were a wagmi account

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Abi, ExtractAbiFunctionNames } from "abitype";
 import { createWalletClient, http, parseEther } from "viem";
 import { foundry } from "viem/chains";
+import { usePublicClient } from "wagmi";
 import { useHardcodedAccount } from "~~/contexts/HardcodedAccountContext";
 import { useDeployedContractInfo } from "~~/hooks/scaffold-eth";
 import { AllowedChainIds, notification } from "~~/utils/scaffold-eth";
@@ -12,7 +13,6 @@ import {
   ScaffoldWriteContractVariables,
   UseScaffoldWriteConfig,
 } from "~~/utils/scaffold-eth/contract";
-import { usePublicClient } from "wagmi";
 
 type HardcodedWriteContractReturnType<TContractName extends ContractName> = {
   isMining: boolean;

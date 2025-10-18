@@ -90,14 +90,14 @@ contract ShowUpStakingTest is Test {
 
     function testCreateGroupWithEmptyName() public {
         vm.prank(alice);
-        vm.expectRevert("Group name cannot be empty");
+        vm.expectRevert(abi.encodeWithSignature("GroupNameEmpty()"));
         stakingContract.createGroup("");
     }
 
     function testCreateGroupWithLongName() public {
         vm.prank(alice);
         string memory longName = "This is a very long group name that exceeds the maximum allowed length of 50 characters";
-        vm.expectRevert("Group name too long");
+        vm.expectRevert(abi.encodeWithSignature("GroupNameTooLong()"));
         stakingContract.createGroup(longName);
     }
 
@@ -129,7 +129,7 @@ contract ShowUpStakingTest is Test {
 
     function testJoinInvalidGroup() public {
         vm.prank(bob);
-        vm.expectRevert("Invalid group ID");
+        vm.expectRevert(abi.encodeWithSignature("InvalidGroupId()"));
         stakingContract.joinGroup(999);
     }
 
@@ -141,7 +141,7 @@ contract ShowUpStakingTest is Test {
         stakingContract.joinGroup(groupId);
 
         vm.prank(bob);
-        vm.expectRevert("Already a member of this group");
+        vm.expectRevert(abi.encodeWithSignature("AlreadyMember()"));
         stakingContract.joinGroup(groupId);
     }
 
@@ -192,7 +192,7 @@ contract ShowUpStakingTest is Test {
         uint256 groupId = stakingContract.createGroup("Test Group");
 
         vm.prank(bob);
-        vm.expectRevert("Not a member of this group");
+        vm.expectRevert(abi.encodeWithSignature("NotMember()"));
         stakingContract.leaveGroup(groupId);
     }
 
@@ -217,7 +217,7 @@ contract ShowUpStakingTest is Test {
         stakingContract.leaveGroup(groupId);
 
         // Group should be deleted - getGroup should revert
-        vm.expectRevert("Group does not exist");
+        vm.expectRevert(abi.encodeWithSignature("GroupDoesNotExist()"));
         stakingContract.getGroup(groupId);
     }
 
@@ -229,7 +229,7 @@ contract ShowUpStakingTest is Test {
         stakingContract.leaveGroup(groupId);
 
         vm.prank(bob);
-        vm.expectRevert("Group does not exist");
+        vm.expectRevert(abi.encodeWithSignature("GroupDoesNotExist()"));
         stakingContract.joinGroup(groupId);
     }
 
@@ -254,13 +254,13 @@ contract ShowUpStakingTest is Test {
         uint256 groupId = stakingContract.createGroup("Test Group");
 
         vm.prank(bob);
-        vm.expectRevert("Must be a group member to stake");
+        vm.expectRevert(abi.encodeWithSignature("MustBeGroupMember()"));
         stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
     }
 
     function testStakeInvalidGroup() public {
         vm.prank(alice);
-        vm.expectRevert("Invalid group ID");
+        vm.expectRevert(abi.encodeWithSignature("InvalidGroupId()"));
         stakingContract.stakeForGroup{value: STAKE_AMOUNT}(999);
     }
 
@@ -269,7 +269,7 @@ contract ShowUpStakingTest is Test {
         uint256 groupId = stakingContract.createGroup("Test Group");
 
         vm.prank(alice);
-        vm.expectRevert("Must send some ETH");
+        vm.expectRevert(abi.encodeWithSignature("MustSendETH()"));
         stakingContract.stakeForGroup{value: 0}(groupId);
     }
 
@@ -355,7 +355,7 @@ contract ShowUpStakingTest is Test {
         uint256 groupId = stakingContract.createGroup("Test Group");
 
         vm.prank(alice);
-        vm.expectRevert("No active stake for this group");
+        vm.expectRevert(abi.encodeWithSignature("NoActiveStake()"));
         stakingContract.withdrawGroupStake(groupId);
     }
 
@@ -367,10 +367,11 @@ contract ShowUpStakingTest is Test {
         stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
 
         // Trigger notification
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
 
         vm.prank(alice);
-        vm.expectRevert("Cannot withdraw during active round");
+        vm.expectRevert(abi.encodeWithSignature("CannotWithdrawDuringRound()"));
         stakingContract.withdrawGroupStake(groupId);
     }
 
@@ -383,6 +384,7 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
 
+        vm.prank(alice);
         vm.expectEmit(true, true, false, true);
         emit NotificationTriggered(groupId, 1, block.timestamp, block.timestamp + SUBMISSION_WINDOW);
         stakingContract.triggerNotification(groupId);
@@ -404,17 +406,17 @@ contract ShowUpStakingTest is Test {
         assertEq(submitterCount, 0);
     }
 
-    function testTriggerNotificationOnlyOwner() public {
+    function testTriggerNotificationOnlyGroupCreator() public {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
         vm.prank(bob);
-        vm.expectRevert("Not the owner");
+        vm.expectRevert(abi.encodeWithSignature("NotGroupCreator()"));
         stakingContract.triggerNotification(groupId);
     }
 
     function testTriggerNotificationInvalidGroup() public {
-        vm.expectRevert("Invalid group ID");
+        vm.expectRevert(abi.encodeWithSignature("InvalidGroupId()"));
         stakingContract.triggerNotification(999);
     }
 
@@ -422,9 +424,11 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
 
-        vm.expectRevert("Round already active for this group");
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSignature("RoundAlreadyActive()"));
         stakingContract.triggerNotification(groupId);
     }
 
@@ -441,6 +445,7 @@ contract ShowUpStakingTest is Test {
 
         // Bob doesn't stake
 
+        vm.prank(alice);
         vm.expectEmit(true, true, true, false);
         emit UserNotifiedCanParticipate(groupId, 1, alice);
         stakingContract.triggerNotification(groupId);
@@ -465,6 +470,7 @@ contract ShowUpStakingTest is Test {
         vm.prank(bob);
         stakingContract.stakeForGroup{value: 0.005 ether}(groupId);
 
+        vm.prank(alice);
         vm.expectEmit(true, true, true, false);
         emit UserNotifiedInsufficientStake(groupId, 1, bob, 0.005 ether, 0.005 ether);
         stakingContract.triggerNotification(groupId);
@@ -482,19 +488,24 @@ contract ShowUpStakingTest is Test {
         stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
 
         // Round 1
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
         vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.prank(alice);
         stakingContract.resolveRound(groupId);
 
         // Round 2
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
         (uint256 roundNumber,,,,, ) = stakingContract.getGroupRoundInfo(groupId);
         assertEq(roundNumber, 2);
 
         vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.prank(alice);
         stakingContract.resolveRound(groupId);
 
         // Round 3
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
         (roundNumber,,,,, ) = stakingContract.getGroupRoundInfo(groupId);
         assertEq(roundNumber, 3);
@@ -509,6 +520,7 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
 
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
 
         bytes32 contentHash = keccak256("alice's post");
@@ -533,12 +545,13 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
 
         bytes32 contentHash = keccak256("alice's post");
 
         vm.prank(alice);
-        vm.expectRevert("No active stake for this group");
+        vm.expectRevert(abi.encodeWithSignature("NoActiveStake()"));
         stakingContract.submitPost(groupId, contentHash);
     }
 
@@ -549,12 +562,13 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         stakingContract.stakeForGroup{value: 0.005 ether}(groupId);
 
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
 
         bytes32 contentHash = keccak256("alice's post");
 
         vm.prank(alice);
-        vm.expectRevert("Insufficient stake");
+        vm.expectRevert(abi.encodeWithSignature("InsufficientStake()"));
         stakingContract.submitPost(groupId, contentHash);
     }
 
@@ -568,7 +582,7 @@ contract ShowUpStakingTest is Test {
         bytes32 contentHash = keccak256("alice's post");
 
         vm.prank(alice);
-        vm.expectRevert("No active round for this group");
+        vm.expectRevert(abi.encodeWithSignature("NoActiveRound()"));
         stakingContract.submitPost(groupId, contentHash);
     }
 
@@ -579,6 +593,7 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
 
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
 
         // Warp past submission window
@@ -587,7 +602,7 @@ contract ShowUpStakingTest is Test {
         bytes32 contentHash = keccak256("alice's post");
 
         vm.prank(alice);
-        vm.expectRevert("Submission window closed");
+        vm.expectRevert(abi.encodeWithSignature("SubmissionWindowClosed()"));
         stakingContract.submitPost(groupId, contentHash);
     }
 
@@ -598,6 +613,7 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
 
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
 
         bytes32 contentHash = keccak256("alice's post");
@@ -606,7 +622,7 @@ contract ShowUpStakingTest is Test {
         stakingContract.submitPost(groupId, contentHash);
 
         vm.prank(alice);
-        vm.expectRevert("Already submitted");
+        vm.expectRevert(abi.encodeWithSignature("AlreadySubmitted()"));
         stakingContract.submitPost(groupId, contentHash);
     }
 
@@ -617,10 +633,11 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
 
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
 
         vm.prank(alice);
-        vm.expectRevert("Invalid content hash");
+        vm.expectRevert(abi.encodeWithSignature("InvalidContentHash()"));
         stakingContract.submitPost(groupId, bytes32(0));
     }
 
@@ -633,6 +650,7 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
 
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
 
         vm.prank(alice);
@@ -640,6 +658,7 @@ contract ShowUpStakingTest is Test {
 
         vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
 
+        vm.prank(alice);
         stakingContract.resolveRound(groupId);
 
         // Alice submitted on time - no slashing
@@ -660,6 +679,7 @@ contract ShowUpStakingTest is Test {
         vm.prank(bob);
         stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
 
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
 
         // Only Alice submits
@@ -668,6 +688,7 @@ contract ShowUpStakingTest is Test {
 
         vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
 
+        vm.prank(alice);
         vm.expectEmit(true, true, true, false);
         emit UserSlashed(groupId, 1, bob, (STAKE_AMOUNT * SLASHING_FRACTION) / 100);
         stakingContract.resolveRound(groupId);
@@ -698,6 +719,7 @@ contract ShowUpStakingTest is Test {
         vm.prank(charlie);
         stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
 
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
 
         // Alice and Bob submit, Charlie doesn't
@@ -712,6 +734,7 @@ contract ShowUpStakingTest is Test {
         uint256 slashedAmount = (STAKE_AMOUNT * SLASHING_FRACTION) / 100;
         uint256 rewardPerUser = slashedAmount / 2;
 
+        vm.prank(alice);
         stakingContract.resolveRound(groupId);
 
         // Alice and Bob should receive rewards
@@ -732,8 +755,10 @@ contract ShowUpStakingTest is Test {
         stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
 
         // Round 1 - Alice doesn't submit
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
         vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.prank(alice);
         stakingContract.resolveRound(groupId);
 
         uint256 afterRound1 = STAKE_AMOUNT - (STAKE_AMOUNT * SLASHING_FRACTION) / 100;
@@ -742,20 +767,24 @@ contract ShowUpStakingTest is Test {
 
         // Round 2 - Alice has insufficient stake, won't be slashed
         // She needs to top up to participate
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
         (bool isNotified, bool isParticipant,) = stakingContract.getUserRoundStatus(groupId, alice);
         assertTrue(isNotified); // She gets notified
         assertFalse(isParticipant); // But can't participate (stake < minimum)
 
         vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.prank(alice);
         stakingContract.resolveRound(groupId);
 
         (uint256 stake2,) = stakingContract.getGroupStake(groupId, alice);
         assertEq(stake2, afterRound1); // No change - not slashed because not participating
 
         // Round 3 - Still insufficient, still not slashed
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
         vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.prank(alice);
         stakingContract.resolveRound(groupId);
 
         (uint256 stake3,) = stakingContract.getGroupStake(groupId, alice);
@@ -780,8 +809,10 @@ contract ShowUpStakingTest is Test {
         stakingContract.updateParameters(STAKE_AMOUNT, highSlashing, SUBMISSION_WINDOW);
 
         // Round 1 - Alice doesn't submit
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
         vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.prank(alice);
         stakingContract.resolveRound(groupId);
 
         // After 100% slash: 0.01 - (0.01 * 100 / 100) = 0
@@ -801,8 +832,10 @@ contract ShowUpStakingTest is Test {
         stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
 
         // Get slashed
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
         vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.prank(alice);
         stakingContract.resolveRound(groupId);
 
         uint256 slashedAmount = (STAKE_AMOUNT * SLASHING_FRACTION) / 100;
@@ -817,18 +850,19 @@ contract ShowUpStakingTest is Test {
         assertEq(afterTopUp, STAKE_AMOUNT);
     }
 
-    function testResolveRoundOnlyOwner() public {
+    function testResolveRoundOnlyGroupCreator() public {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
         vm.prank(alice);
         stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
 
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
         vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
 
         vm.prank(bob);
-        vm.expectRevert("Not the owner");
+        vm.expectRevert(abi.encodeWithSignature("NotGroupCreator()"));
         stakingContract.resolveRound(groupId);
     }
 
@@ -836,7 +870,8 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
-        vm.expectRevert("No active round for this group");
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSignature("NoActiveRound()"));
         stakingContract.resolveRound(groupId);
     }
 
@@ -847,9 +882,11 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
 
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
 
-        vm.expectRevert("Submission window still open");
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSignature("SubmissionWindowStillOpen()"));
         stakingContract.resolveRound(groupId);
     }
 
@@ -862,6 +899,7 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
 
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
 
         (bool canParticipate, string memory reason) = stakingContract.canParticipateInRound(groupId, alice);
@@ -894,6 +932,7 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         stakingContract.stakeForGroup{value: 0.005 ether}(groupId);
 
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
 
         (bool canParticipate,) = stakingContract.canParticipateInRound(groupId, alice);
@@ -907,6 +946,7 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
 
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
         vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
 
@@ -922,6 +962,7 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
 
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
 
         (bool canView, string memory reason) = stakingContract.canViewRoundPosts(groupId, alice);
@@ -933,6 +974,7 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
 
         (bool canView,) = stakingContract.canViewRoundPosts(groupId, alice);
@@ -949,6 +991,7 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
 
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
 
         (bool isNotified1, bool isParticipant1, bool hasSubmitted1) = stakingContract.getUserRoundStatus(groupId, alice);
@@ -977,22 +1020,25 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
 
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
 
+        vm.prank(alice);
         stakingContract.cancelRound(groupId);
 
         (,,bool isActive,,,) = stakingContract.getGroupRoundInfo(groupId);
         assertFalse(isActive);
     }
 
-    function testCancelRoundOnlyOwner() public {
+    function testCancelRoundOnlyGroupCreator() public {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
 
         vm.prank(bob);
-        vm.expectRevert("Not the owner");
+        vm.expectRevert(abi.encodeWithSignature("NotGroupCreator()"));
         stakingContract.cancelRound(groupId);
     }
 
@@ -1000,7 +1046,8 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
-        vm.expectRevert("No active round for this group");
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSignature("NoActiveRound()"));
         stakingContract.cancelRound(groupId);
     }
 
@@ -1014,17 +1061,17 @@ contract ShowUpStakingTest is Test {
 
     function testUpdateParametersOnlyOwner() public {
         vm.prank(alice);
-        vm.expectRevert("Not the owner");
+        vm.expectRevert(abi.encodeWithSignature("NotOwner()"));
         stakingContract.updateParameters(0.02 ether, 40, 3 minutes);
     }
 
     function testUpdateParametersInvalidSlashing() public {
-        vm.expectRevert("Slashing fraction too high");
+        vm.expectRevert(abi.encodeWithSignature("SlashingTooHigh()"));
         stakingContract.updateParameters(0.02 ether, 101, 3 minutes);
     }
 
     function testUpdateParametersInvalidWindow() public {
-        vm.expectRevert("Window too short");
+        vm.expectRevert(abi.encodeWithSignature("WindowTooShort()"));
         stakingContract.updateParameters(0.02 ether, 40, 30 seconds);
     }
 
@@ -1058,6 +1105,7 @@ contract ShowUpStakingTest is Test {
         stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
 
         // Trigger notification
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
 
         // Alice and Bob submit on time
@@ -1071,6 +1119,7 @@ contract ShowUpStakingTest is Test {
 
         // Resolve round
         vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.prank(alice);
         stakingContract.resolveRound(groupId);
 
         // Check results
@@ -1097,8 +1146,10 @@ contract ShowUpStakingTest is Test {
         stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
 
         // Round 1 - Alice gets slashed
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
         vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.prank(alice);
         stakingContract.resolveRound(groupId);
 
         uint256 slashedAmount = (STAKE_AMOUNT * SLASHING_FRACTION) / 100;
@@ -1113,6 +1164,7 @@ contract ShowUpStakingTest is Test {
         assertEq(stakeAfterTopUp, STAKE_AMOUNT);
 
         // Round 2 - Alice participates
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
 
         (bool isNotified, bool isParticipant,) = stakingContract.getUserRoundStatus(groupId, alice);
@@ -1124,6 +1176,7 @@ contract ShowUpStakingTest is Test {
         stakingContract.submitPost(groupId, keccak256("alice's post round 2"));
 
         vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.prank(alice);
         stakingContract.resolveRound(groupId);
 
         // No slashing this time
@@ -1145,10 +1198,12 @@ contract ShowUpStakingTest is Test {
         stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
 
         // Round 1: Alice submits, Bob doesn't
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
         vm.prank(alice);
         stakingContract.submitPost(groupId, keccak256("alice round 1"));
         vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.prank(alice);
         stakingContract.resolveRound(groupId);
 
         uint256 slashed = (STAKE_AMOUNT * SLASHING_FRACTION) / 100;
@@ -1166,10 +1221,12 @@ contract ShowUpStakingTest is Test {
         assertEq(bobStakeAfterTopUp, STAKE_AMOUNT); // Back to 0.01
 
         // Now Bob can participate - Bob submits, Alice doesn't
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
         vm.prank(bob);
         stakingContract.submitPost(groupId, keccak256("bob round 2"));
         vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.prank(alice);
         stakingContract.resolveRound(groupId);
 
         uint256 aliceSlashed = (aliceStake1 * SLASHING_FRACTION) / 100;
@@ -1189,12 +1246,14 @@ contract ShowUpStakingTest is Test {
         assertEq(aliceStakeAfterTopUp, STAKE_AMOUNT);
 
         // Both submit
+        vm.prank(alice);
         stakingContract.triggerNotification(groupId);
         vm.prank(alice);
         stakingContract.submitPost(groupId, keccak256("alice round 3"));
         vm.prank(bob);
         stakingContract.submitPost(groupId, keccak256("bob round 3"));
         vm.warp(block.timestamp + SUBMISSION_WINDOW + 1);
+        vm.prank(alice);
         stakingContract.resolveRound(groupId);
         console.log("made it past round 3");
 

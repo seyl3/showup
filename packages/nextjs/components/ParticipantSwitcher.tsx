@@ -1,6 +1,6 @@
 "use client";
 
-import { useHardcodedAccount, TEST_ACCOUNTS, TestAccountKey } from "~~/contexts/HardcodedAccountContext";
+import { TEST_ACCOUNTS, TestAccountKey, useHardcodedAccount } from "~~/contexts/HardcodedAccountContext";
 
 export function ParticipantSwitcher() {
   const { currentAccountKey, accountInfo, switchAccount } = useHardcodedAccount();
