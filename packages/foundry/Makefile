@@ -1,6 +1,7 @@
-.PHONY: build deploy generate-abis get-address account chain compile flatten fork format lint test verify
+.PHONY: build deploy deploy-automation generate-abis get-address account chain compile flatten fork format lint test verify
 
 DEPLOY_SCRIPT ?= script/Deploy.s.sol
+DEPLOY_AUTOMATION_SCRIPT ?= script/DeployWithAutomation.s.sol
 
 # setup wallet for anvil
 setup-anvil-wallet:
@@ -19,6 +20,11 @@ fork: setup-anvil-wallet
 deploy:
 	@if [ ! -f "$(DEPLOY_SCRIPT)" ]; then 		echo "Error: Deploy script '$(DEPLOY_SCRIPT)' not found"; 		exit 1; 	fi
 	@if [ "$(RPC_URL)" = "localhost" ]; then 		if [ "$(ETH_KEYSTORE_ACCOUNT)" = "scaffold-eth-default" ]; then 			forge script $(DEPLOY_SCRIPT) --rpc-url localhost --password localhost --broadcast --legacy --ffi; 		else 			forge script $(DEPLOY_SCRIPT) --rpc-url localhost --broadcast --legacy --ffi; 		fi 	else 		forge script $(DEPLOY_SCRIPT) --rpc-url $(RPC_URL) --broadcast --legacy --ffi; 	fi
+
+# Deploy with Chainlink Automation
+deploy-automation:
+	@if [ ! -f "$(DEPLOY_AUTOMATION_SCRIPT)" ]; then 		echo "Error: Deploy script '$(DEPLOY_AUTOMATION_SCRIPT)' not found"; 		exit 1; 	fi
+	@if [ "$(RPC_URL)" = "localhost" ]; then 		if [ "$(ETH_KEYSTORE_ACCOUNT)" = "scaffold-eth-default" ]; then 			forge script $(DEPLOY_AUTOMATION_SCRIPT) --rpc-url localhost --password localhost --broadcast --legacy --ffi; 		else 			forge script $(DEPLOY_AUTOMATION_SCRIPT) --rpc-url localhost --broadcast --legacy --ffi; 		fi 	else 		forge script $(DEPLOY_AUTOMATION_SCRIPT) --rpc-url $(RPC_URL) --broadcast --legacy --ffi; 	fi
 
 # Deploy and generate ABIs
 deploy-and-generate-abis: deploy generate-abis 

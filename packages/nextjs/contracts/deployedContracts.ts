@@ -151,7 +151,7 @@ const deployedContracts = {
       deployedOnBlock: 1,
     },
     ShowUpStaking: {
-      address: "0xe1aa25618fa0c7a1cfdab5d6b456af611873b629",
+      address: "0xe1da8919f262ee86f9be05059c9280142cf23f48",
       abi: [
         {
           type: "constructor",
@@ -1494,7 +1494,7 @@ const deployedContracts = {
         },
       ],
       inheritedFunctions: {},
-      deployedOnBlock: 27,
+      deployedOnBlock: 48,
     },
   },
 } as const;
