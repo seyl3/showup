@@ -16,7 +16,7 @@ export const minikitConfig = {
   miniapp: {
     version: "1",
     name: "ShowUp",
-    subtitle: "Your Favorite Blockchain Social App",
+    subtitle: "Blockchain Social App",
     description: "Post authentically on time or get slashed!",
     screenshotUrls: [`${ROOT_URL}/screenshot-portrait.png`],
     iconUrl: `${ROOT_URL}/showupicon.png`,
@@ -28,7 +28,7 @@ export const minikitConfig = {
     tags: ["social", "crypto", "staking", "notifications", "blockchain"],
     heroImageUrl: `${ROOT_URL}/showup-hero.png`,
     tagline: "Stay authentic, get rewarded",
-    ogTitle: "ShowUp - Your Favorite Social App",
+    ogTitle: "ShowUp - Social App",
     ogDescription: "Post authentically with stake-based incentives",
     ogImageUrl: `${ROOT_URL}/blue-hero.png`,
   },
