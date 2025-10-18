@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useAccount } from "wagmi";
 import { Address } from "~~/components/scaffold-eth";
+import { ParticipantSwitcher } from "~~/components/ParticipantSwitcher";
 import { useScaffoldReadContract, useScaffoldWriteContract } from "~~/hooks/scaffold-eth";
 
 export default function DevTestPage() {
@@ -141,6 +142,9 @@ export default function DevTestPage() {
           )}
         </div>
       </div>
+
+      {/* Participant Switcher */}
+      <ParticipantSwitcher />
 
       <div className="grid grid-cols-2 gap-6">
         {/* Left Column - Actions */}
