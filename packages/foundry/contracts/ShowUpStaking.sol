@@ -33,10 +33,12 @@ contract ShowUpStaking {
     error InvalidContentHash();
     error SlashingTooHigh();
     error WindowTooShort();
+    error NotAuthorized();
 
     // ========== STATE VARIABLES ==========
 
     address public immutable owner;
+    address public automationContract; // Chainlink automation contract
 
     // Staking parameters
     uint256 public stakeAmount = 0.01 ether;           // Fixed stake amount (s)
@@ -116,6 +118,15 @@ contract ShowUpStaking {
         if (groupId == 0 || groupId > groupCounter) revert InvalidGroupId();
         if (groups[groupId].memberCount == 0) revert GroupDoesNotExist();
         if (msg.sender != groups[groupId].creator) revert NotGroupCreator();
+        _;
+    }
+
+    modifier onlyGroupCreatorOrAutomation(uint256 groupId) {
+        if (groupId == 0 || groupId > groupCounter) revert InvalidGroupId();
+        if (groups[groupId].memberCount == 0) revert GroupDoesNotExist();
+        if (msg.sender != groups[groupId].creator && msg.sender != automationContract) {
+            revert NotAuthorized();
+        }
         _;
     }
 
@@ -311,7 +322,7 @@ contract ShowUpStaking {
      * @param groupId The group to start a round for
      * @dev Only the group creator can call. Notifies ALL members but only those with sufficient stake can participate
      */
-    function triggerNotification(uint256 groupId) external onlyGroupCreator(groupId) {
+    function triggerNotification(uint256 groupId) external onlyGroupCreatorOrAutomation(groupId) {
         if (groupId == 0 || groupId > groupCounter) revert InvalidGroupId();
         if (activeGroupRounds[groupId].isActive) revert RoundAlreadyActive();
 
@@ -693,12 +704,12 @@ contract ShowUpStaking {
      * @param user The user to check
      * @return isNotified User received notification
      * @return isParticipant User has sufficient stake to participate
-     * @return hasSubmitted User has submitted their post
+     * @return userHasSubmitted User has submitted their post
      */
     function getUserRoundStatus(uint256 groupId, address user) external view returns (
         bool isNotified,
         bool isParticipant,
-        bool hasSubmitted
+        bool userHasSubmitted
     ) {
         GroupRound memory round = activeGroupRounds[groupId];
         if (!round.isActive) {
@@ -724,9 +735,9 @@ contract ShowUpStaking {
         }
 
         // Check if user has submitted
-        hasSubmitted = groupRoundSubmissions[groupId][currentRound][user].submitted;
+        userHasSubmitted = groupRoundSubmissions[groupId][currentRound][user].submitted;
 
-        return (isNotified, isParticipant, hasSubmitted);
+        return (isNotified, isParticipant, userHasSubmitted);
     }
 
     // Helper function to convert uint to string
@@ -747,5 +758,36 @@ contract ShowUpStaking {
             value /= 10;
         }
         return string(buffer);
+    }
+
+    // ========== AUTOMATION INTERFACE ==========
+
+    /**
+     * @notice Set the automation contract address
+     * @param _automationContract Address of the Chainlink automation contract
+     * @dev Only owner can set this
+     */
+    function setAutomationContract(address _automationContract) external onlyOwner {
+        automationContract = _automationContract;
+    }
+
+    /**
+     * @notice Get the creator of a group
+     * @param groupId The group ID
+     * @return Address of the group creator
+     */
+    function getGroupCreator(uint256 groupId) external view returns (address) {
+        if (groupId == 0 || groupId > groupCounter) revert InvalidGroupId();
+        return groups[groupId].creator;
+    }
+
+    /**
+     * @notice Check if a group exists
+     * @param groupId The group ID to check
+     * @return True if group exists and has members
+     */
+    function groupExists(uint256 groupId) external view returns (bool) {
+        if (groupId == 0 || groupId > groupCounter) return false;
+        return groups[groupId].memberCount > 0;
     }
 }
