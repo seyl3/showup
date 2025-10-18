@@ -3,10 +3,12 @@
 import { useState } from "react";
 import type { NextPage } from "next";
 import { CountdownTimer } from "~~/components/CountdownTimer";
+import { NotificationModeSelector } from "~~/components/NotificationModeSelector";
 import { ParticipantSwitcher } from "~~/components/ParticipantSwitcher";
 import { Address } from "~~/components/scaffold-eth";
 import { useHardcodedWriteContract, useScaffoldReadContract } from "~~/hooks/scaffold-eth";
 import { useHardcodedWallet } from "~~/hooks/useHardcodedWallet";
+import { notification } from "~~/utils/scaffold-eth";
 
 const Home: NextPage = () => {
   const { address: connectedAddress } = useHardcodedWallet();
@@ -99,8 +101,8 @@ const Home: NextPage = () => {
   const { writeContractAsync: leaveGroup } = useHardcodedWriteContract({ contractName: "ShowUpStaking" });
   const { writeContractAsync: stakeForGroup } = useHardcodedWriteContract({ contractName: "ShowUpStaking" });
   const { writeContractAsync: submitPost } = useHardcodedWriteContract({ contractName: "ShowUpStaking" });
-  const { writeContractAsync: triggerNotification } = useHardcodedWriteContract({ contractName: "ShowUpStaking" });
   const { writeContractAsync: resolveRound } = useHardcodedWriteContract({ contractName: "ShowUpStaking" });
+  const { writeContractAsync: nuclearReset } = useHardcodedWriteContract({ contractName: "ShowUpStaking" });
 
   const handleCreateGroup = async () => {
     if (!newGroupName) return;
@@ -149,8 +151,18 @@ const Home: NextPage = () => {
         args: [BigInt(stakeGroupId)],
         value: BigInt(Math.floor(parseFloat(stakeAmount) * 1e18)),
       });
-    } catch (e) {
+      notification.success(`Successfully staked ${stakeAmount} ETH for group ${stakeGroupId}!`);
+    } catch (e: any) {
       console.error("Error staking for group:", e);
+      if (e?.message?.includes("MustBeGroupMember")) {
+        notification.error(`❌ You must JOIN group ${stakeGroupId} first before staking!`);
+      } else if (e?.message?.includes("InvalidGroupId")) {
+        notification.error(`❌ Group ${stakeGroupId} does not exist!`);
+      } else if (e?.message?.includes("MustSendETH")) {
+        notification.error(`❌ You must send ETH to stake!`);
+      } else {
+        notification.error("Failed to stake for group");
+      }
     }
   };
 
@@ -169,18 +181,6 @@ const Home: NextPage = () => {
     }
   };
 
-  const handleTriggerNotification = async () => {
-    if (!adminGroupId) return;
-    try {
-      await triggerNotification({
-        functionName: "triggerNotification",
-        args: [BigInt(adminGroupId)],
-      });
-    } catch (e) {
-      console.error("Error triggering notification:", e);
-    }
-  };
-
   const handleResolveRound = async () => {
     if (!adminGroupId) return;
     try {
@@ -193,12 +193,71 @@ const Home: NextPage = () => {
     }
   };
 
+  const handleNuclearReset = async () => {
+    const confirmed = window.confirm(
+      "⚠️ NUCLEAR RESET WARNING ⚠️\n\n" +
+        "This will PERMANENTLY DELETE:\n" +
+        "• All groups\n" +
+        "• All stakes\n" +
+        "• All rounds\n" +
+        "• All counters\n\n" +
+        "This action CANNOT be undone!\n\n" +
+        "Are you absolutely sure?",
+    );
+
+    if (!confirmed) return;
+
+    const doubleConfirm = window.confirm(
+      "🚨 FINAL WARNING 🚨\n\n" + "This is your last chance to cancel.\n\n" + "Proceed with nuclear reset?",
+    );
+
+    if (!doubleConfirm) return;
+
+    try {
+      await nuclearReset({
+        functionName: "nuclearReset",
+      });
+      notification.success("☢️ Nuclear reset executed! All data cleared.");
+    } catch (e) {
+      console.error("Error executing nuclear reset:", e);
+      notification.error("Failed to execute nuclear reset");
+    }
+  };
+
   return (
     <div className="flex flex-col gap-6 p-8 max-w-7xl mx-auto">
+      {/* Nuclear Reset Button */}
+      <div className="alert alert-error shadow-lg">
+        <div className="flex w-full items-center justify-between">
+          <div className="flex items-center gap-2">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              className="stroke-current flex-shrink-0 h-6 w-6"
+              fill="none"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="2"
+                d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+              />
+            </svg>
+            <div>
+              <h3 className="font-bold">Testing Only</h3>
+              <div className="text-xs">Reset all contract data instantly</div>
+            </div>
+          </div>
+          <button onClick={handleNuclearReset} className="btn btn-sm btn-warning">
+            ☢️ NUCLEAR RESET
+          </button>
+        </div>
+      </div>
+
       {/* Header */}
       <div className="text-center">
-        <h1 className="text-4xl font-bold mb-2 text-black">ShowUp DevTest Console</h1>
-        <p className="text-gray-500">Contract Testing Interface</p>
+        <h1 className="text-4xl font-bold mb-2 text-black">ShowUp - Block-Based Notifications</h1>
+        <p className="text-gray-500">Oracle-Free Daily Random Notifications</p>
       </div>
 
       {/* Global Counters */}
@@ -302,6 +361,25 @@ const Home: NextPage = () => {
           {/* Stake for Group */}
           <div className="bg-indigo-50 border-2 border-indigo-500 rounded-lg p-6">
             <h2 className="text-2xl font-bold mb-4 text-indigo-900">STAKE / TOP-UP</h2>
+            <div className="alert alert-info mb-3 text-xs">
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+                className="stroke-current shrink-0 w-4 h-4"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth="2"
+                  d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                ></path>
+              </svg>
+              <span>
+                ⚠️ You must be a member! If you <strong>created</strong> the group, you're auto-joined. Otherwise{" "}
+                <strong>JOIN</strong> first!
+              </span>
+            </div>
             <input
               type="number"
               placeholder="Group ID"
@@ -362,19 +440,42 @@ const Home: NextPage = () => {
             />
             <div className="space-y-2">
               <button
-                onClick={handleTriggerNotification}
-                className="w-full bg-orange-500 hover:bg-orange-600 text-white font-bold py-3 px-6 rounded-lg text-lg border-2 border-black shadow-lg"
-              >
-                🔔 TRIGGER NOTIFICATION
-              </button>
-              <button
                 onClick={handleResolveRound}
                 className="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 px-6 rounded-lg text-lg border-2 border-black shadow-lg"
               >
                 ⚖️ RESOLVE ROUND
               </button>
             </div>
-            <div className="text-xs text-orange-800 mt-2">⚠️ Owner-only functions</div>
+            <div className="text-xs text-orange-800 mt-2">⚠️ Group creator only</div>
+          </div>
+        </div>
+
+        {/* Notification System Section - Full Width */}
+        <div className="col-span-2">
+          <div className="bg-gradient-to-r from-indigo-100 to-purple-100 border-2 border-indigo-500 rounded-lg p-6">
+            <h2 className="text-2xl font-bold mb-4 text-indigo-900">🔔 NOTIFICATION SYSTEM</h2>
+            <p className="text-sm text-indigo-700 mb-4">
+              Choose between block-based random notifications or manual triggering
+            </p>
+            {adminGroupId && <NotificationModeSelector groupId={BigInt(adminGroupId)} />}
+            {!adminGroupId && (
+              <div className="alert alert-warning">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  className="stroke-current shrink-0 h-6 w-6"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+                  />
+                </svg>
+                <span>Enter a Group ID in Admin Controls to use notification system</span>
+              </div>
+            )}
           </div>
         </div>
 

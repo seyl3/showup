@@ -7,7 +7,7 @@ import { GenericContractsDeclaration } from "~~/utils/scaffold-eth/contract";
 const deployedContracts = {
   31337: {
     ShowUpStaking: {
-      address: "0xb19b36b1456e65e3a6d514d3f715f204bd59f431",
+      address: "0xe1da8919f262ee86f9be05059c9280142cf23f48",
       abi: [
         {
           type: "constructor",
@@ -19,6 +19,32 @@ const deployedContracts = {
             },
           ],
           stateMutability: "nonpayable",
+        },
+        {
+          type: "function",
+          name: "BLOCKS_PER_DAY",
+          inputs: [],
+          outputs: [
+            {
+              name: "",
+              type: "uint256",
+              internalType: "uint256",
+            },
+          ],
+          stateMutability: "view",
+        },
+        {
+          type: "function",
+          name: "SUBMISSION_WINDOW_BLOCKS",
+          inputs: [],
+          outputs: [
+            {
+              name: "",
+              type: "uint256",
+              internalType: "uint256",
+            },
+          ],
+          stateMutability: "view",
         },
         {
           type: "function",
@@ -38,6 +64,16 @@ const deployedContracts = {
             },
             {
               name: "notificationTime",
+              type: "uint256",
+              internalType: "uint256",
+            },
+            {
+              name: "notificationBlock",
+              type: "uint256",
+              internalType: "uint256",
+            },
+            {
+              name: "submissionDeadlineBlock",
               type: "uint256",
               internalType: "uint256",
             },
@@ -87,6 +123,30 @@ const deployedContracts = {
               name: "reason",
               type: "string",
               internalType: "string",
+            },
+          ],
+          stateMutability: "view",
+        },
+        {
+          type: "function",
+          name: "canTriggerNotification",
+          inputs: [
+            {
+              name: "groupId",
+              type: "uint256",
+              internalType: "uint256",
+            },
+          ],
+          outputs: [
+            {
+              name: "canTrigger",
+              type: "bool",
+              internalType: "bool",
+            },
+            {
+              name: "blocksUntilNext",
+              type: "uint256",
+              internalType: "uint256",
             },
           ],
           stateMutability: "view",
@@ -151,6 +211,25 @@ const deployedContracts = {
             },
           ],
           stateMutability: "nonpayable",
+        },
+        {
+          type: "function",
+          name: "getBlocksRemaining",
+          inputs: [
+            {
+              name: "groupId",
+              type: "uint256",
+              internalType: "uint256",
+            },
+          ],
+          outputs: [
+            {
+              name: "blocksRemaining",
+              type: "uint256",
+              internalType: "uint256",
+            },
+          ],
+          stateMutability: "view",
         },
         {
           type: "function",
@@ -653,6 +732,30 @@ const deployedContracts = {
         },
         {
           type: "function",
+          name: "isMember",
+          inputs: [
+            {
+              name: "groupId",
+              type: "uint256",
+              internalType: "uint256",
+            },
+            {
+              name: "user",
+              type: "address",
+              internalType: "address",
+            },
+          ],
+          outputs: [
+            {
+              name: "",
+              type: "bool",
+              internalType: "bool",
+            },
+          ],
+          stateMutability: "view",
+        },
+        {
+          type: "function",
           name: "isMemberOfGroup",
           inputs: [
             {
@@ -687,6 +790,25 @@ const deployedContracts = {
           ],
           outputs: [],
           stateMutability: "nonpayable",
+        },
+        {
+          type: "function",
+          name: "lastTriggerBlock",
+          inputs: [
+            {
+              name: "",
+              type: "uint256",
+              internalType: "uint256",
+            },
+          ],
+          outputs: [
+            {
+              name: "",
+              type: "uint256",
+              internalType: "uint256",
+            },
+          ],
+          stateMutability: "view",
         },
         {
           type: "function",
@@ -737,6 +859,13 @@ const deployedContracts = {
         },
         {
           type: "function",
+          name: "nuclearReset",
+          inputs: [],
+          outputs: [],
+          stateMutability: "nonpayable",
+        },
+        {
+          type: "function",
           name: "owner",
           inputs: [],
           outputs: [
@@ -756,19 +885,6 @@ const deployedContracts = {
               name: "groupId",
               type: "uint256",
               internalType: "uint256",
-            },
-          ],
-          outputs: [],
-          stateMutability: "nonpayable",
-        },
-        {
-          type: "function",
-          name: "setAutomationContract",
-          inputs: [
-            {
-              name: "_automationContract",
-              type: "address",
-              internalType: "address",
             },
           ],
           outputs: [],
@@ -972,6 +1088,25 @@ const deployedContracts = {
             },
             {
               name: "deadline",
+              type: "uint256",
+              indexed: false,
+              internalType: "uint256",
+            },
+          ],
+          anonymous: false,
+        },
+        {
+          type: "event",
+          name: "NuclearResetExecuted",
+          inputs: [
+            {
+              name: "executor",
+              type: "address",
+              indexed: true,
+              internalType: "address",
+            },
+            {
+              name: "timestamp",
               type: "uint256",
               indexed: false,
               internalType: "uint256",
@@ -1409,6 +1544,11 @@ const deployedContracts = {
         },
         {
           type: "error",
+          name: "TooEarlyToTrigger",
+          inputs: [],
+        },
+        {
+          type: "error",
           name: "TransferFailed",
           inputs: [],
         },
@@ -1419,7 +1559,7 @@ const deployedContracts = {
         },
       ],
       inheritedFunctions: {},
-      deployedOnBlock: 17,
+      deployedOnBlock: 53,
     },
   },
 } as const;

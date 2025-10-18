@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { NotificationModeSelector } from "~~/components/NotificationModeSelector";
 import { ParticipantSwitcher } from "~~/components/ParticipantSwitcher";
 import { Address } from "~~/components/scaffold-eth";
 import { useHardcodedWriteContract, useScaffoldReadContract } from "~~/hooks/scaffold-eth";
@@ -355,12 +356,6 @@ export default function DevTestPage() {
             />
             <div className="space-y-2">
               <button
-                onClick={handleTriggerNotification}
-                className="w-full bg-orange-500 hover:bg-orange-600 text-white font-bold py-3 px-6 rounded-lg text-lg border-2 border-black shadow-lg"
-              >
-                🔔 TRIGGER NOTIFICATION
-              </button>
-              <button
                 onClick={handleResolveRound}
                 className="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 px-6 rounded-lg text-lg border-2 border-black shadow-lg"
               >
@@ -371,8 +366,39 @@ export default function DevTestPage() {
           </div>
         </div>
 
+        {/* Notification System Section - Full Width */}
+        <div className="col-span-2">
+          <div className="bg-gradient-to-r from-indigo-100 to-purple-100 border-2 border-indigo-500 rounded-lg p-6">
+            <h2 className="text-2xl font-bold mb-4 text-indigo-900">🔔 NOTIFICATION SYSTEM</h2>
+            <p className="text-sm text-indigo-700 mb-4">
+              Choose between block-based random notifications or manual triggering
+            </p>
+            {adminGroupId && (
+              <NotificationModeSelector groupId={BigInt(adminGroupId)} />
+            )}
+            {!adminGroupId && (
+              <div className="alert alert-warning">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  className="stroke-current shrink-0 h-6 w-6"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+                  />
+                </svg>
+                <span>Enter a Group ID in Admin Controls to use notification system</span>
+              </div>
+            )}
+          </div>
+        </div>
+
         {/* Right Column - Group Inspector */}
-        <div className="bg-purple-50 border-2 border-purple-500 rounded-lg p-6">
+        <div className="bg-purple-50 border-2 border-purple-500 rounded-lg p-6 col-span-2">
           <h2 className="text-2xl font-bold mb-4 text-purple-900">GROUP INSPECTOR</h2>
 
           {/* Group ID Input */}
