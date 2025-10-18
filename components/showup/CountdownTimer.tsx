@@ -73,7 +73,7 @@ export const CountdownTimer = ({ notificationTime, submissionWindow, isActive, o
         padding: '16px',
         textAlign: 'center'
       }}>
-        <div style={{ color: '#b91c1c', fontWeight: 'bold', fontSize: '1.25rem' }}>⏰ TIME'S UP!</div>
+        <div style={{ color: '#b91c1c', fontWeight: 'bold', fontSize: '1.25rem' }}>⏰ TIME&apos;S UP!</div>
         <div style={{ color: '#dc2626', fontSize: '0.875rem', marginTop: '4px' }}>Submission window closed</div>
       </div>
     );

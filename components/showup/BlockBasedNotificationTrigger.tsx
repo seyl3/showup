@@ -17,8 +17,9 @@ export function BlockBasedNotificationTrigger({ groupId }: { groupId: bigint }) 
         args: [groupId],
       });
       notification.success("Notification triggered successfully!");
-    } catch (error: any) {
-      console.error("Failed to trigger:", error);
+    } catch (err: unknown) {
+      console.error("Failed to trigger:", err);
+      const error = err as Error & { message?: string };
       if (error?.message?.includes("TooEarlyToTrigger")) {
         notification.error("Too early! Must wait 24 hours (7200 blocks) since last trigger.");
       } else {

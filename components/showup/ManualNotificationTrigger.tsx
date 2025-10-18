@@ -15,8 +15,9 @@ export function ManualNotificationTrigger({ groupId }: { groupId: bigint }) {
         args: [groupId],
       });
       notification.success("Notification triggered successfully!");
-    } catch (error: any) {
-      console.error("Failed to trigger:", error);
+    } catch (err: unknown) {
+      console.error("Failed to trigger:", err);
+      const error = err as Error & { message?: string };
       if (error?.message?.includes("TooEarlyToTrigger")) {
         notification.error("Too early! Must wait 7200 blocks (~24h) since last trigger.");
       } else if (error?.message?.includes("NotificationWindowClosed")) {

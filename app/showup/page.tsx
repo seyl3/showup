@@ -16,6 +16,9 @@ import {
   notification,
 } from "../../hooks/useShowUpContract";
 
+// Type helpers for contract return values
+type ContractTuple = readonly unknown[];
+
 export default function ShowUpPage() {
   const { address: connectedAddress } = useAccount();
   const { context } = useMiniKit();
@@ -31,7 +34,6 @@ export default function ShowUpPage() {
   const [groupIdInput, setGroupIdInput] = useState<string>("1");
   const [newGroupName, setNewGroupName] = useState<string>("");
   const [joinGroupId, setJoinGroupId] = useState<string>("");
-  const [leaveGroupId, setLeaveGroupId] = useState<string>("");
   const [stakeGroupId, setStakeGroupId] = useState<string>("");
   const [stakeAmount, setStakeAmount] = useState<string>("0.01");
   const [submitGroupId, setSubmitGroupId] = useState<string>("");
@@ -89,21 +91,6 @@ export default function ShowUpPage() {
     }
   };
 
-  const handleLeaveGroup = async () => {
-    if (!leaveGroupId) return;
-    try {
-      await writeContractAsync({
-        functionName: "leaveGroup",
-        args: [BigInt(leaveGroupId)],
-      });
-      setLeaveGroupId("");
-      notification.success("Left group successfully!");
-    } catch (e) {
-      console.error("Error leaving group:", e);
-      notification.error("Failed to leave group");
-    }
-  };
-
   const handleStakeForGroup = async () => {
     if (!stakeGroupId || !stakeAmount) return;
     try {
@@ -113,13 +100,14 @@ export default function ShowUpPage() {
         value: BigInt(Math.floor(parseFloat(stakeAmount) * 1e18)),
       });
       notification.success(`Successfully staked ${stakeAmount} ETH for group ${stakeGroupId}!`);
-    } catch (e: any) {
+    } catch (e: unknown) {
       console.error("Error staking for group:", e);
-      if (e?.message?.includes("MustBeGroupMember")) {
+      const error = e as Error & { message?: string };
+      if (error?.message?.includes("MustBeGroupMember")) {
         notification.error(`❌ You must JOIN group ${stakeGroupId} first before staking!`);
-      } else if (e?.message?.includes("InvalidGroupId")) {
+      } else if (error?.message?.includes("InvalidGroupId")) {
         notification.error(`❌ Group ${stakeGroupId} does not exist!`);
-      } else if (e?.message?.includes("MustSendETH")) {
+      } else if (error?.message?.includes("MustSendETH")) {
         notification.error(`❌ You must send ETH to stake!`);
       } else {
         notification.error("Failed to stake for group");
@@ -439,7 +427,7 @@ export default function ShowUpPage() {
             STAKE / TOP-UP
           </h2>
           <div style={{ backgroundColor: '#fef3c7', border: '1px solid #f59e0b', borderRadius: '6px', padding: '12px', marginBottom: '12px', fontSize: '0.875rem' }}>
-            ⚠️ You must be a member! If you <strong>created</strong> the group, you're auto-joined. Otherwise <strong>JOIN</strong> first!
+            ⚠️ You must be a member! If you <strong>created</strong> the group, you&apos;re auto-joined. Otherwise <strong>JOIN</strong> first!
           </div>
           <input
             type="number"
@@ -680,23 +668,23 @@ export default function ShowUpPage() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', fontSize: '0.875rem' }}>
                 <div>
                   <div style={{ fontWeight: 'bold', color: '#6b7280' }}>Group ID</div>
-                  <div style={{ fontSize: '1.25rem', fontFamily: 'monospace' }}>{(groupInfo as any)[0]?.toString()}</div>
+                  <div style={{ fontSize: '1.25rem', fontFamily: 'monospace' }}>{(groupInfo as ContractTuple)[0]?.toString()}</div>
                 </div>
                 <div>
                   <div style={{ fontWeight: 'bold', color: '#6b7280' }}>Members</div>
                   <div style={{ fontSize: '1.25rem', fontFamily: 'monospace', fontWeight: 'bold' }}>
-                    {(groupInfo as any)[3]?.toString()}
+                    {(groupInfo as ContractTuple)[3]?.toString()}
                   </div>
                 </div>
                 <div style={{ gridColumn: 'span 2' }}>
                   <div style={{ fontWeight: 'bold', color: '#6b7280' }}>Name</div>
                   <div style={{ fontSize: '1.5rem', fontWeight: 'bold', wordBreak: 'break-all' }}>
-                    {(groupInfo as any)[1]}
+                    {String((groupInfo as ContractTuple)[1])}
                   </div>
                 </div>
                 <div style={{ gridColumn: 'span 2' }}>
                   <div style={{ fontWeight: 'bold', color: '#6b7280' }}>Creator</div>
-                  <Address address={(groupInfo as any)[2]} />
+                  <Address address={(groupInfo as ContractTuple)[2] as `0x${string}`} />
                 </div>
               </div>
             </div>
@@ -717,13 +705,13 @@ export default function ShowUpPage() {
                   <div>
                     <div style={{ fontWeight: 'bold', color: '#4338ca' }}>Stake Amount</div>
                     <div style={{ fontSize: '1.5rem', fontFamily: 'monospace', fontWeight: 'bold' }}>
-                      {(userGroupStake as any)[0] ? (Number((userGroupStake as any)[0]) / 1e18).toFixed(4) : "0"} ETH
+                      {(userGroupStake as ContractTuple)[0] ? (Number((userGroupStake as ContractTuple)[0]) / 1e18).toFixed(4) : "0"} ETH
                     </div>
                   </div>
                   <div>
                     <div style={{ fontWeight: 'bold', color: '#4338ca' }}>Status</div>
                     <div style={{ fontSize: '1.25rem' }}>
-                      {(userGroupStake as any)[1] ? (
+                      {(userGroupStake as ContractTuple)[1] ? (
                         <span style={{ color: '#10b981', fontWeight: 'bold' }}>✓ ACTIVE</span>
                       ) : (
                         <span style={{ color: '#ef4444', fontWeight: 'bold' }}>✗ INACTIVE</span>
@@ -731,7 +719,7 @@ export default function ShowUpPage() {
                     </div>
                   </div>
                 </div>
-                {needsTopUp && (needsTopUp as any)[0] && (
+                {needsTopUp && (needsTopUp as ContractTuple)[0] && (
                   <div style={{
                     marginTop: '12px',
                     backgroundColor: '#fef3c7',
@@ -740,7 +728,7 @@ export default function ShowUpPage() {
                     padding: '8px'
                   }}>
                     <div style={{ fontSize: '0.875rem', fontWeight: 'bold', color: '#92400e' }}>
-                      ⚠️ Top-up needed: {(needsTopUp as any)[1] ? (Number((needsTopUp as any)[1]) / 1e18).toFixed(4) : "0"} ETH
+                      ⚠️ Top-up needed: {(needsTopUp as ContractTuple)[1] ? (Number((needsTopUp as ContractTuple)[1]) / 1e18).toFixed(4) : "0"} ETH
                     </div>
                   </div>
                 )}
@@ -763,13 +751,13 @@ export default function ShowUpPage() {
                   <div>
                     <div style={{ fontWeight: 'bold', color: '#be185d' }}>Round Number</div>
                     <div style={{ fontSize: '1.5rem', fontFamily: 'monospace', fontWeight: 'bold' }}>
-                      {(groupRoundInfo as any)[0]?.toString()}
+                      {(groupRoundInfo as ContractTuple)[0]?.toString()}
                     </div>
                   </div>
                   <div>
                     <div style={{ fontWeight: 'bold', color: '#be185d' }}>Round Active</div>
                     <div style={{ fontSize: '1.25rem' }}>
-                      {(groupRoundInfo as any)[2] ? (
+                      {(groupRoundInfo as ContractTuple)[2] ? (
                         <span style={{ color: '#10b981', fontWeight: 'bold' }}>✓ ACTIVE</span>
                       ) : (
                         <span style={{ color: '#6b7280', fontWeight: 'bold' }}>○ INACTIVE</span>
@@ -779,24 +767,24 @@ export default function ShowUpPage() {
                   <div>
                     <div style={{ fontWeight: 'bold', color: '#be185d' }}>Notified Members</div>
                     <div style={{ fontSize: '1.5rem', fontFamily: 'monospace', fontWeight: 'bold' }}>
-                      {(groupRoundInfo as any)[3]?.toString()}
+                      {(groupRoundInfo as ContractTuple)[3]?.toString()}
                     </div>
                   </div>
                   <div>
                     <div style={{ fontWeight: 'bold', color: '#be185d' }}>Submissions</div>
                     <div style={{ fontSize: '1.5rem', fontFamily: 'monospace', fontWeight: 'bold' }}>
-                      {(groupRoundInfo as any)[5]?.toString()}
+                      {(groupRoundInfo as ContractTuple)[5]?.toString()}
                     </div>
                   </div>
                 </div>
 
                 {/* Countdown Timer */}
-                {(groupRoundInfo as any)[2] && submissionWindow && (
+                {(groupRoundInfo as ContractTuple)[2] && submissionWindow && (
                   <div style={{ marginBottom: '16px' }}>
                     <CountdownTimer
-                      notificationTime={(groupRoundInfo as any)[1]}
+                      notificationTime={(groupRoundInfo as ContractTuple)[1] as bigint}
                       submissionWindow={submissionWindow}
-                      isActive={(groupRoundInfo as any)[2]}
+                      isActive={(groupRoundInfo as ContractTuple)[2] as boolean}
                     />
                   </div>
                 )}
@@ -812,14 +800,14 @@ export default function ShowUpPage() {
                       Your Round Status:
                     </div>
                     <div style={{ display: 'flex', gap: '8px', fontSize: '0.75rem' }}>
-                      <span style={{ color: (userRoundStatus as any)[0] ? '#10b981' : '#6b7280', fontWeight: 'bold' }}>
-                        {(userRoundStatus as any)[0] ? "✓" : "○"} Notified
+                      <span style={{ color: (userRoundStatus as ContractTuple)[0] ? '#10b981' : '#6b7280', fontWeight: 'bold' }}>
+                        {(userRoundStatus as ContractTuple)[0] ? "✓" : "○"} Notified
                       </span>
-                      <span style={{ color: (userRoundStatus as any)[1] ? '#10b981' : '#6b7280', fontWeight: 'bold' }}>
-                        {(userRoundStatus as any)[1] ? "✓" : "○"} Participant
+                      <span style={{ color: (userRoundStatus as ContractTuple)[1] ? '#10b981' : '#6b7280', fontWeight: 'bold' }}>
+                        {(userRoundStatus as ContractTuple)[1] ? "✓" : "○"} Participant
                       </span>
-                      <span style={{ color: (userRoundStatus as any)[2] ? '#10b981' : '#6b7280', fontWeight: 'bold' }}>
-                        {(userRoundStatus as any)[2] ? "✓" : "○"} Submitted
+                      <span style={{ color: (userRoundStatus as ContractTuple)[2] ? '#10b981' : '#6b7280', fontWeight: 'bold' }}>
+                        {(userRoundStatus as ContractTuple)[2] ? "✓" : "○"} Submitted
                       </span>
                     </div>
                   </div>

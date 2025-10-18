@@ -113,6 +113,19 @@ export default function Home() {
               🚀 Launch ShowUp App
             </button>
 
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="Enter your email"
+              className={styles.input}
+              style={{ marginBottom: '10px', padding: '10px', width: '100%', borderRadius: '8px', border: '1px solid #ccc' }}
+            />
+
+            {error && (
+              <p style={{ color: 'red', marginBottom: '10px' }}>{error}</p>
+            )}
+
             <button
               onClick={handleSubmit}
               className={styles.joinButton}

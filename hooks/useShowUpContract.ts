@@ -10,16 +10,18 @@ import { SHOWUP_CONTRACT_ADDRESS, SHOWUP_ABI } from "../contracts/showup";
  * Hook to read from ShowUp contract
  * Replaces useScaffoldReadContract
  */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function useShowUpRead<T = any>(
   functionName: string,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   args?: any[],
   options?: { watch?: boolean }
 ) {
   return useReadContract({
     address: SHOWUP_CONTRACT_ADDRESS,
     abi: SHOWUP_ABI,
-    functionName,
-    args,
+    functionName: functionName as never,
+    args: args as readonly unknown[],
     query: {
       refetchInterval: options?.watch ? 1000 : false,
     },
@@ -39,14 +41,15 @@ export function useShowUpWrite() {
     value,
   }: {
     functionName: string;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     args?: any[];
     value?: bigint;
   }) => {
     return writeContractAsync({
       address: SHOWUP_CONTRACT_ADDRESS,
       abi: SHOWUP_ABI,
-      functionName,
-      args,
+      functionName: functionName as never,
+      args: args as readonly unknown[],
       value,
     });
   };
@@ -175,9 +178,9 @@ export function useNotificationStatus(groupId: bigint | undefined) {
     blocksUntilNext: Number(blocksUntilNext),
     inWindow: canTrigger && Number(blocksUntilNext) === 0,
     currentBlock: Number(blockNumber),
-    lastTriggerBlock: Number(lastTrigger || 0n),
-    windowStartBlock: Number(lastTrigger || 0n) + Number(blocksPerDay),
-    windowEndBlock: Number(lastTrigger || 0n) + Number(blocksPerDay) + 10,
+    lastTriggerBlock: Number(lastTrigger || BigInt(0)),
+    windowStartBlock: Number(lastTrigger || BigInt(0)) + Number(blocksPerDay),
+    windowEndBlock: Number(lastTrigger || BigInt(0)) + Number(blocksPerDay) + 10,
   };
 }
 
