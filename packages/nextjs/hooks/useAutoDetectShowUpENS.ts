@@ -93,34 +93,12 @@ export function useAutoDetectShowUpENS(): ShowUpENSResult {
         }
 
         // If we get here, no .showup.eth subdomain was found
-        let showUpNFT = null;
-
-        // Also check if Alchemy provided metadata directly
-        if (!showUpNFT) {
-          showUpNFT = data.ownedNfts?.find((nft: any) => {
-            const name = nft.name || nft.title || "";
-            return name.endsWith(".showup.eth");
-          });
-        }
-
-        if (showUpNFT) {
-          const fullDomain = showUpNFT.name || showUpNFT.title || "";
-          const username = fullDomain.replace(".showup.eth", "");
-
-          setResult({
-            ownsShowUpDomain: true,
-            username,
-            fullDomain,
-            isLoading: false,
-          });
-        } else {
-          setResult({
-            ownsShowUpDomain: false,
-            username: null,
-            fullDomain: null,
-            isLoading: false,
-          });
-        }
+        setResult({
+          ownsShowUpDomain: false,
+          username: null,
+          fullDomain: null,
+          isLoading: false,
+        });
       } catch (error) {
         setResult({
           ownsShowUpDomain: false,
@@ -136,4 +114,3 @@ export function useAutoDetectShowUpENS(): ShowUpENSResult {
 
   return result;
 }
-

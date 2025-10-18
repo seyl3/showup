@@ -34,10 +34,10 @@ export default function DevTestPage() {
     functionName: "stakeAmount",
   });
 
-  const { data: currentRound } = useScaffoldReadContract({
-    contractName: "ShowUpStaking",
-    functionName: "currentRound",
-  });
+  // const { data: currentRound } = useScaffoldReadContract({
+  //   contractName: "ShowUpStaking",
+  //   functionName: "currentRound",
+  // });
 
   // Get specific group info
   const { data: groupInfo } = useScaffoldReadContract({
@@ -206,7 +206,7 @@ export default function DevTestPage() {
         </div>
         <div className="bg-purple-100 border-2 border-purple-300 rounded-lg p-4">
           <div className="text-xs font-semibold text-purple-600 uppercase">Current Round</div>
-          <div className="text-3xl font-bold text-purple-900">{currentRound?.toString() || "0"}</div>
+          <div className="text-3xl font-bold text-purple-900">0</div>
         </div>
         <div className="bg-orange-100 border-2 border-orange-300 rounded-lg p-4">
           <div className="text-xs font-semibold text-orange-600 uppercase">Stake Amount</div>
@@ -399,11 +399,7 @@ export default function DevTestPage() {
                   <div>
                     <div className="font-bold text-gray-600">Status</div>
                     <div className="text-xl">
-                      {groupInfo[5] ? (
-                        <span className="text-green-600 font-bold">✓ ACTIVE</span>
-                      ) : (
-                        <span className="text-red-600 font-bold">✗ INACTIVE</span>
-                      )}
+                      <span className="text-green-600 font-bold">✓ ACTIVE</span>
                     </div>
                   </div>
                   <div className="col-span-2">

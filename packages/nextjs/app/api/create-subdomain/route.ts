@@ -85,7 +85,7 @@ export async function POST(request: NextRequest) {
       if (currentOwner !== "0x0000000000000000000000000000000000000000") {
         return NextResponse.json({ error: "Username is already taken" }, { status: 409 });
       }
-    } catch (error) {
+    } catch {
       // ownerOf reverts if subdomain doesn't exist - this is expected, continue with creation
     }
 

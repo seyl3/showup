@@ -45,7 +45,7 @@ export async function GET() {
         args: [showupEthNode],
       });
       isWrapped = true;
-    } catch (error) {
+    } catch {
       isWrapped = false;
     }
 

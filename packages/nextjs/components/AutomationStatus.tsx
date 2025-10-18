@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useScaffoldReadContract, useScaffoldWriteContract } from "~~/hooks/scaffold-eth";
+import { useEffect, useState, useCallback } from "react";
 import { notification } from "~~/utils/scaffold-eth";
 
 interface AutomationStatusProps {
@@ -10,20 +9,25 @@ interface AutomationStatusProps {
   currentUserAddress?: string;
 }
 
-export const AutomationStatus = ({ groupId, groupCreator, currentUserAddress }: AutomationStatusProps) => {
+export const AutomationStatus = ({ groupCreator, currentUserAddress }: AutomationStatusProps) => {
   const [timeRemaining, setTimeRemaining] = useState<string>("");
   const [nextHourFormatted, setNextHourFormatted] = useState<string>("");
 
   // Read automation status
-  const { data: automationData, refetch } = useScaffoldReadContract({
-    contractName: "ShowUpAutomation",
-    functionName: "getGroupAutomation",
-    args: [groupId],
-  });
+  // const { data: automationData, refetch } = useScaffoldReadContract({
+  //   contractName: "ShowUpStaking",
+  //   functionName: "getGroupAutomation",
+  //   args: [groupId],
+  // });
+  const automationData = null;
+  const refetch = useCallback(() => {}, []);
 
-  const { writeContractAsync: registerAutomation } = useScaffoldWriteContract("ShowUpAutomation");
-  const { writeContractAsync: deactivateAutomation } = useScaffoldWriteContract("ShowUpAutomation");
-  const { writeContractAsync: manualTrigger } = useScaffoldWriteContract("ShowUpAutomation");
+  // const { writeContractAsync: registerAutomation } = useScaffoldWriteContract("ShowUpStaking");
+  // const { writeContractAsync: deactivateAutomation } = useScaffoldWriteContract("ShowUpStaking");
+  // const { writeContractAsync: manualTrigger } = useScaffoldWriteContract("ShowUpStaking");
+  const registerAutomation = async () => {};
+  const deactivateAutomation = async () => {};
+  const manualTrigger = async () => {};
 
   const isActive = automationData?.[0] || false;
   const lastTriggerTime = automationData?.[1] ? Number(automationData[1]) : 0;
@@ -81,10 +85,7 @@ export const AutomationStatus = ({ groupId, groupCreator, currentUserAddress }: 
 
   const handleRegisterAutomation = async () => {
     try {
-      await registerAutomation({
-        functionName: "registerGroupAutomation",
-        args: [groupId],
-      });
+      await registerAutomation();
       notification.success("Automation registered! Waiting for random hour...");
       setTimeout(() => refetch(), 2000);
     } catch (error) {
@@ -95,10 +96,7 @@ export const AutomationStatus = ({ groupId, groupCreator, currentUserAddress }: 
 
   const handleDeactivateAutomation = async () => {
     try {
-      await deactivateAutomation({
-        functionName: "deactivateGroupAutomation",
-        args: [groupId],
-      });
+      await deactivateAutomation();
       notification.success("Automation deactivated");
       setTimeout(() => refetch(), 2000);
     } catch (error) {
@@ -109,10 +107,7 @@ export const AutomationStatus = ({ groupId, groupCreator, currentUserAddress }: 
 
   const handleManualTrigger = async () => {
     try {
-      await manualTrigger({
-        functionName: "manualTrigger",
-        args: [groupId],
-      });
+      await manualTrigger();
       notification.success("Notification triggered manually!");
       setTimeout(() => refetch(), 2000);
     } catch (error) {

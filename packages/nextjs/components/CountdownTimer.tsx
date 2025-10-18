@@ -61,7 +61,7 @@ export const CountdownTimer = ({ notificationTime, submissionWindow, isActive, o
   if (isExpired) {
     return (
       <div className="bg-red-100 border-2 border-red-400 rounded-lg p-4 text-center">
-        <div className="text-red-700 font-bold text-xl">⏰ TIME'S UP!</div>
+        <div className="text-red-700 font-bold text-xl">⏰ TIME&apos;S UP!</div>
         <div className="text-red-600 text-sm mt-1">Submission window closed</div>
       </div>
     );
