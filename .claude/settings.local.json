@@ -5,7 +5,8 @@
       "Bash(yarn chain:*)",
       "Bash(cast:*)",
       "Bash(anvil:*)",
-      "Bash(forge:*)"
+      "Bash(forge:*)",
+      "WebSearch"
     ],
     "deny": [],
     "ask": []

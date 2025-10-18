@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { NextPage } from "next";
+import { useAccount } from "wagmi";
 import { CountdownTimer } from "~~/components/CountdownTimer";
 import { NotificationModeSelector } from "~~/components/NotificationModeSelector";
 import { ParticipantSwitcher } from "~~/components/ParticipantSwitcher";
@@ -11,7 +12,7 @@ import { useHardcodedWallet } from "~~/hooks/useHardcodedWallet";
 import { notification } from "~~/utils/scaffold-eth";
 
 const Home: NextPage = () => {
-  const { address: connectedAddress } = useHardcodedWallet();
+  const { address: connectedAddress, isConnected } = useAccount();
   const [groupIdInput, setGroupIdInput] = useState<string>("1");
   const [newGroupName, setNewGroupName] = useState<string>("");
   const [joinGroupId, setJoinGroupId] = useState<string>("");
@@ -21,6 +22,9 @@ const Home: NextPage = () => {
   const [submitGroupId, setSubmitGroupId] = useState<string>("");
   const [submitContent, setSubmitContent] = useState<string>("");
   const [adminGroupId, setAdminGroupId] = useState<string>("");
+  const [desiredUsername, setDesiredUsername] = useState<string>("");
+  const [isCreating, setIsCreating] = useState(false);
+  const [creationError, setCreationError] = useState<string>("");
 
   // Read contract data
   const { data: totalGroups } = useScaffoldReadContract({
@@ -224,6 +228,135 @@ const Home: NextPage = () => {
     }
   };
 
+  const handleCreateUsername = async () => {
+    if (!desiredUsername || !isValidUsername || !connectedAddress) return;
+
+    setIsCreating(true);
+    setCreationError("");
+
+    try {
+      const response = await fetch("/api/create-subdomain", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: desiredUsername.toLowerCase(),
+          userAddress: connectedAddress,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to create username");
+      }
+
+      // Success! Wait a moment then reload to check ownership
+      setTimeout(() => {
+        window.location.reload();
+      }, 3000);
+    } catch (error: any) {
+      setCreationError(error.message || "Failed to create username");
+      setIsCreating(false);
+    }
+  };
+
+  // Gatekeeping: Show access denied if no .showup.eth username
+  if (!connectedAddress) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-screen p-8">
+        <div className="bg-blue-50 border-2 border-blue-500 rounded-lg p-8 max-w-md text-center">
+          <h1 className="text-3xl font-bold mb-4 text-blue-900">Welcome to ShowUp</h1>
+          <p className="text-lg text-gray-700 mb-6">Please connect your wallet to continue</p>
+          <p className="text-sm text-gray-500">Use the "Connect Wallet" button in the header</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (ensLoading) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-screen p-8">
+        <div className="bg-gray-50 border-2 border-gray-300 rounded-lg p-8 max-w-md text-center">
+          <h1 className="text-2xl font-bold mb-4 text-gray-900">Checking Username...</h1>
+          <p className="text-gray-600">Verifying your .showup.eth ownership</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!ownsShowUpDomain) {
+    if (isCreating) {
+      return (
+        <div className="flex flex-col items-center justify-center min-h-screen p-8">
+          <div className="bg-blue-50 border-2 border-blue-500 rounded-lg p-8 max-w-md text-center">
+            <h1 className="text-3xl font-bold mb-4 text-blue-900">Creating Your Username...</h1>
+            <p className="text-lg text-gray-700 mb-6">Please wait while we mint your .showup.eth subdomain</p>
+            <div className="animate-pulse text-4xl mb-4">⏳</div>
+            <p className="text-sm text-gray-600">This may take a few moments...</p>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="flex flex-col items-center justify-center min-h-screen p-8">
+        <div className="bg-gradient-to-br from-purple-50 to-blue-50 border-2 border-purple-500 rounded-lg p-8 max-w-lg">
+          <h1 className="text-3xl font-bold mb-4 text-purple-900 text-center">Create Your ShowUp Username</h1>
+
+          <div className="bg-white border border-purple-300 rounded-lg p-4 mb-6">
+            <p className="text-sm text-gray-600 mb-2">Connected Wallet:</p>
+            <Address address={connectedAddress} />
+          </div>
+
+          <div className="mb-6">
+            <label className="block text-sm font-bold mb-2 text-gray-700">Choose your username:</label>
+            <div className="flex gap-2 items-center mb-2">
+              <input
+                type="text"
+                placeholder="username"
+                value={desiredUsername}
+                onChange={e => setDesiredUsername(e.target.value.toLowerCase())}
+                className="flex-1 px-4 py-3 border-2 border-gray-300 rounded-lg text-lg font-mono text-black"
+                maxLength={20}
+              />
+              <span className="text-lg font-mono text-gray-600 whitespace-nowrap">.showup.eth</span>
+            </div>
+
+            {/* Username validation feedback */}
+            {desiredUsername && !isValidUsername && (
+              <p className="text-sm text-red-600 mt-2">
+                Must be 3-20 characters, lowercase letters and numbers only
+              </p>
+            )}
+          </div>
+
+          {creationError && (
+            <div className="mb-4 p-3 bg-red-100 border border-red-400 rounded-lg">
+              <p className="text-sm text-red-700">{creationError}</p>
+            </div>
+          )}
+
+          <button
+            onClick={handleCreateUsername}
+            disabled={!isValidUsername || isCreating}
+            className={`w-full py-3 px-6 rounded-lg text-lg font-bold border-2 ${
+              isValidUsername && !isCreating
+                ? "bg-purple-500 hover:bg-purple-600 text-white border-purple-700"
+                : "bg-gray-300 text-gray-500 border-gray-400 cursor-not-allowed"
+            }`}
+          >
+            {isCreating ? "Creating..." : "Create Username (Free)"}
+          </button>
+
+          <p className="text-xs text-gray-500 text-center mt-4">
+            Your username will be minted as an NFT on Sepolia and transferred to your wallet
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // User has .showup.eth - grant access to the app
   return (
     <div className="flex flex-col gap-6 p-8 max-w-7xl mx-auto">
       {/* Nuclear Reset Button */}
@@ -297,9 +430,6 @@ const Home: NextPage = () => {
           )}
         </div>
       </div>
-
-      {/* Participant Switcher */}
-      <ParticipantSwitcher />
 
       <div className="grid grid-cols-2 gap-6">
         {/* Left Column - Actions */}
@@ -660,11 +790,6 @@ const Home: NextPage = () => {
         </div>
       </div>
 
-      {/* Connected Account Info */}
-      <div className="bg-gray-800 text-white border-2 border-black rounded-lg p-4">
-        <div className="text-sm font-bold mb-1">CONNECTED ACCOUNT</div>
-        {connectedAddress ? <Address address={connectedAddress} /> : <span className="italic">Not connected</span>}
-      </div>
     </div>
   );
 };
