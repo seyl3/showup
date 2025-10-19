@@ -2,15 +2,13 @@
 pragma solidity >=0.8.0 <0.9.0;
 
 import "forge-std/console.sol";
-import "./IStakingOperations.sol";
-import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
 /**
  * @title ShowUpStaking
- * @notice Staking and slashing contract for ShowUp social app
- * @dev Users stake tokens, and those who don't post on time get slashed
- *      Now uses modular staking operations (can swap between plaintext and FHE)
- *      Uses ERC20 tokens instead of ETH for staking
+ * @notice Lightweight coordinator for ShowUp social app
+ * @dev Manages groups, rounds, and submission tracking
+ *      All stake management and token custody is handled by StakingFinal (FHE contract)
+ *      This contract only tracks timing, membership, and triggers slashing/rewards
  */
 contract ShowUpStaking {
     // ========== CUSTOM ERRORS ==========
@@ -19,15 +17,9 @@ contract ShowUpStaking {
     error NotGroupCreator();
     error InvalidGroupId();
     error GroupDoesNotExist();
-    error NoActiveStake();
-    error InsufficientStake();
     error NoActiveRound();
     error SubmissionWindowClosed();
     error MustBeGroupMember();
-    error InvalidAmount();
-    error CannotWithdrawDuringRound();
-    error TransferFailed();
-    error TokenTransferFailed();
     error GroupNameEmpty();
     error GroupNameTooLong();
     error AlreadyMember();
@@ -45,15 +37,10 @@ contract ShowUpStaking {
     address public immutable owner;
     address public automationContract; // Chainlink automation contract
 
-    // Staking module (can be plaintext or FHE-based)
-    IStakingOperations public stakingModule;
+    // StakingFinal FHE contract (handles all stake storage and token custody)
+    address public stakingFinalAddress;
 
-    // ERC20 token used for staking
-    IERC20 public immutable stakingToken;
-
-    // Staking parameters
-    uint256 public stakeAmount = 0.01 ether;           // Fixed stake amount (s)
-    uint256 public slashingFraction = 30;              // 30% slashing (f = 0.3)
+    // Timing parameters
     uint256 public submissionWindow = 2 minutes;       // Time window to post (T_window)
 
     // Group management
@@ -70,13 +57,6 @@ contract ShowUpStaking {
     mapping(uint256 => Group) public groups;
     mapping(address => uint256[]) public userGroups;           // Groups a user belongs to
     mapping(uint256 => mapping(address => bool)) public isGroupMember;
-
-    // Per-group staking (now managed by staking module)
-    struct GroupStake {
-        uint256 amount;
-        bool isActive;
-    }
-    mapping(uint256 => mapping(address => GroupStake)) public groupStakes; // groupId => user => stake
 
     // Per-group rounds
     struct GroupRound {
@@ -116,7 +96,7 @@ contract ShowUpStaking {
     event UserSlashed(uint256 indexed groupId, uint256 indexed roundNumber, address indexed user, uint256 amount);
     event RewardClaimed(uint256 indexed groupId, uint256 indexed roundNumber, address indexed user, uint256 amount);
     event StakeWithdrawn(uint256 indexed groupId, address indexed user, uint256 amount);
-    event ParametersUpdated(uint256 stakeAmount, uint256 slashingFraction, uint256 submissionWindow);
+    event SubmissionWindowUpdated(uint256 submissionWindow);
 
     // ========== MODIFIERS ==========
 
@@ -141,12 +121,6 @@ contract ShowUpStaking {
         _;
     }
 
-    modifier hasGroupStake(uint256 groupId) {
-        if (!groupStakes[groupId][msg.sender].isActive) revert NoActiveStake();
-        if (groupStakes[groupId][msg.sender].amount < stakeAmount) revert InsufficientStake();
-        _;
-    }
-
     modifier groupRoundIsActive(uint256 groupId) {
         if (!activeGroupRounds[groupId].isActive) revert NoActiveRound();
         if (block.timestamp > activeGroupRounds[groupId].notificationTime + submissionWindow) {
@@ -157,76 +131,17 @@ contract ShowUpStaking {
 
     // ========== CONSTRUCTOR ==========
 
-    constructor(address _owner, address _stakingModule, address _stakingToken) {
+    constructor(address _owner, address _stakingFinal) {
         owner = _owner;
-        stakingModule = IStakingOperations(_stakingModule);
-        stakingToken = IERC20(_stakingToken);
+        stakingFinalAddress = _stakingFinal;
         console.log("ShowUpStaking deployed by:", _owner);
-        console.log("Using staking module:", _stakingModule);
-        console.log("Using staking token:", _stakingToken);
+        console.log("Using StakingFinal at:", _stakingFinal);
     }
 
-    // ========== STAKING FUNCTIONS ==========
-
-    /**
-     * @notice Stake or top up stake for a specific group to participate in ShowUp rounds
-     * @param groupId The group to stake for
-     * @param amount Amount of tokens to stake
-     * @dev Users must approve this contract to spend their tokens before calling this function.
-     *      Users can stake initially or top up if their balance is low. Stake persists across rounds.
-     */
-    function stakeForGroup(uint256 groupId, uint256 amount) external {
-        if (groupId == 0 || groupId > groupCounter) revert InvalidGroupId();
-        if (!isGroupMember[groupId][msg.sender]) revert MustBeGroupMember();
-        if (amount == 0) revert InvalidAmount();
-
-        GroupStake storage userStake = groupStakes[groupId][msg.sender];
-
-        // Transfer tokens from user to this contract
-        bool success = stakingToken.transferFrom(msg.sender, address(this), amount);
-        if (!success) revert TokenTransferFailed();
-
-        // Update local tracking
-        uint256 newAmount = userStake.amount + amount;
-        userStake.amount = newAmount;
-        userStake.isActive = true;
-
-        // Update staking module
-        if (stakingModule.stakeExists(groupId, msg.sender)) {
-            stakingModule.addToStake(groupId, msg.sender, amount);
-        } else {
-            stakingModule.setStake(groupId, msg.sender, newAmount);
-        }
-
-        emit StakeDeposited(groupId, msg.sender, amount);
-        console.log("User staked for group:", groupId);
-        console.log("User:", msg.sender);
-        console.log("Amount:", amount);
-        console.log("New total stake:", userStake.amount);
-    }
-
-    /**
-     * @notice Withdraw stake from a group (only when no active round)
-     * @param groupId The group to withdraw stake from
-     */
-    function withdrawGroupStake(uint256 groupId) external hasGroupStake(groupId) {
-        if (activeGroupRounds[groupId].isActive) revert CannotWithdrawDuringRound();
-
-        uint256 amount = groupStakes[groupId][msg.sender].amount;
-
-        // Update local tracking
-        groupStakes[groupId][msg.sender].isActive = false;
-        groupStakes[groupId][msg.sender].amount = 0;
-
-        // Update staking module
-        stakingModule.removeStake(groupId, msg.sender);
-
-        // Transfer tokens back to user
-        bool success = stakingToken.transfer(msg.sender, amount);
-        if (!success) revert TokenTransferFailed();
-
-        emit StakeWithdrawn(groupId, msg.sender, amount);
-    }
+    // ========== STAKING NOTE ==========
+    // All staking/unstaking is handled directly by StakingFinal contract
+    // Users call StakingFinal.depositAndStake() and StakingFinal.withdrawStake()
+    // This contract only tracks group membership and round timing
 
     // ========== GROUP MANAGEMENT FUNCTIONS ==========
 
@@ -331,7 +246,9 @@ contract ShowUpStaking {
      * @param contentHash Hash of the post content (image + metadata)
      * @dev Can only be called within the submission window
      */
-    function submitPost(uint256 groupId, bytes32 contentHash) external hasGroupStake(groupId) groupRoundIsActive(groupId) {
+    function submitPost(uint256 groupId, bytes32 contentHash) external groupRoundIsActive(groupId) {
+        if (!isGroupMember[groupId][msg.sender]) revert MustBeGroupMember();
+
         uint256 currentRound = activeGroupRounds[groupId].roundNumber;
         if (groupRoundSubmissions[groupId][currentRound][msg.sender].submitted) revert AlreadySubmitted();
         if (contentHash == bytes32(0)) revert InvalidContentHash();
@@ -355,7 +272,8 @@ contract ShowUpStaking {
     /**
      * @notice Trigger a new ShowUp notification round for a specific group
      * @param groupId The group to start a round for
-     * @dev Only the group creator can call. Notifies ALL members but only those with sufficient stake can participate
+     * @dev Only the group creator can call. All members are included as participants.
+     *      Stake requirements are enforced by StakingFinal when users try to decrypt/submit.
      */
     function triggerNotification(uint256 groupId) external onlyGroupCreatorOrAutomation(groupId) {
         if (groupId == 0 || groupId > groupCounter) revert InvalidGroupId();
@@ -375,41 +293,36 @@ contract ShowUpStaking {
         delete round.participants;
         delete round.submitters;
 
-        // Process all group members
+        // All group members are notified and can participate
+        // Stake requirements will be checked by StakingFinal when they try to get encryption keys
         address[] memory members = groups[groupId].members;
         for (uint256 i = 0; i < members.length; i++) {
             address member = members[i];
-            GroupStake memory stake = groupStakes[groupId][member];
-
-            // All members get notified
             round.notifiedMembers.push(member);
-
-            // Check if member has sufficient stake to participate
-            if (stake.isActive && stake.amount >= stakeAmount) {
-                // User can participate - add to participants
-                round.participants.push(member);
-                emit UserNotifiedCanParticipate(groupId, newRound, member);
-            } else {
-                // User cannot participate - needs to top up
-                uint256 currentStake = stake.amount;
-                uint256 deficit = currentStake < stakeAmount ? stakeAmount - currentStake : stakeAmount;
-                emit UserNotifiedInsufficientStake(groupId, newRound, member, currentStake, deficit);
-            }
+            round.participants.push(member); // All members can attempt to participate
+            emit UserNotifiedCanParticipate(groupId, newRound, member);
         }
 
         emit NotificationTriggered(groupId, newRound, block.timestamp, block.timestamp + submissionWindow);
         console.log("Round triggered for group:", groupId);
         console.log("Round number:", newRound);
         console.log("Total notified:", round.notifiedMembers.length);
-        console.log("Can participate:", round.participants.length);
+        console.log("Participants:", round.participants.length);
     }
 
     /**
-     * @notice Resolve the current round: slash late users and distribute rewards
+     * @notice Resolve the current round: trigger slashing/rewards via StakingFinal
      * @param groupId The group whose round to resolve
+     * @param encryptedSlashPercentage Encrypted slash percentage from frontend
+     * @param proof Cryptographic proof for the encrypted slash percentage
      * @dev Can only be called by group creator after submission window closes
+     *      This function just builds the arrays and calls StakingFinal.processRound()
      */
-    function resolveRound(uint256 groupId) external onlyGroupCreator(groupId) {
+    function resolveRound(
+        uint256 groupId,
+        bytes32 encryptedSlashPercentage,
+        bytes calldata proof
+    ) external onlyGroupCreator(groupId) {
         if (groupId == 0 || groupId > groupCounter) revert InvalidGroupId();
         GroupRound storage round = activeGroupRounds[groupId];
         if (!round.isActive) revert NoActiveRound();
@@ -418,88 +331,54 @@ contract ShowUpStaking {
         }
 
         uint256 currentRound = round.roundNumber;
-        uint256 totalSlashed = 0;
-        uint256 punctualCount = round.submitters.length;
+        uint256 participantCount = round.participants.length;
 
-        // Iterate through all participants and slash those who didn't submit
-        for (uint256 i = 0; i < round.participants.length; i++) {
+        // Build arrays for StakingFinal.processRound()
+        address[] memory users = new address[](participantCount);
+        bool[] memory submittedOnTime = new bool[](participantCount);
+
+        for (uint256 i = 0; i < participantCount; i++) {
             address participant = round.participants[i];
+            users[i] = participant;
+            submittedOnTime[i] = groupRoundSubmissions[groupId][currentRound][participant].submitted;
 
-            // Check if participant submitted on time
-            if (!groupRoundSubmissions[groupId][currentRound][participant].submitted) {
-                // User didn't submit - SLASH them using staking module
-                GroupStake storage userStake = groupStakes[groupId][participant];
-
-                // Slash using staking module
-                (uint256 slashAmount, uint256 newStake) = stakingModule.slash(
-                    groupId,
-                    participant,
-                    slashingFraction
-                );
-
-                // Update local tracking
-                userStake.amount = newStake;
-                totalSlashed += slashAmount;
-
-                // If stake falls below minimum threshold (1% of required stake), auto-deactivate
-                if (userStake.amount < (stakeAmount / 100)) {
-                    userStake.isActive = false;
-                    console.log("Stake auto-deactivated (too low):", participant);
-                }
-
-                emit UserSlashed(groupId, currentRound, participant, slashAmount);
-                console.log("Slashed user:", participant);
-                console.log("Amount:", slashAmount);
+            if (!submittedOnTime[i]) {
+                emit UserSlashed(groupId, currentRound, participant, 0); // Amount unknown (encrypted)
+                console.log("Marking user for slashing:", participant);
             }
         }
 
-        // Distribute rewards to punctual users
-        if (punctualCount > 0 && totalSlashed > 0) {
-            uint256 rewardPerUser = totalSlashed / punctualCount;
-
-            for (uint256 i = 0; i < round.submitters.length; i++) {
-                address user = round.submitters[i];
-
-                // Add reward using staking module
-                uint256 newStake = stakingModule.addReward(groupId, user, rewardPerUser);
-
-                // Update local tracking
-                groupStakes[groupId][user].amount = newStake;
-
-                emit RewardClaimed(groupId, currentRound, user, rewardPerUser);
-            }
-
-            console.log("Reward per user:", rewardPerUser);
-        }
+        // Call StakingFinal to process slashing and rewards with encrypted values
+        // Note: This is a cross-contract call to Hardhat-deployed FHE contract
+        (bool success, ) = stakingFinalAddress.call(
+            abi.encodeWithSignature(
+                "processRound(uint256,address[],bool[],bytes32,bytes)",
+                groupId,
+                users,
+                submittedOnTime,
+                encryptedSlashPercentage,
+                proof
+            )
+        );
+        require(success, "StakingFinal.processRound() failed");
 
         // Mark round as resolved
         round.isActive = false;
 
-        emit RoundResolved(groupId, currentRound, totalSlashed, punctualCount > 0 ? totalSlashed / punctualCount : 0, punctualCount);
+        emit RoundResolved(groupId, currentRound, 0, 0, round.submitters.length);
         console.log("Round resolved for group:", groupId);
-        console.log("Total slashed:", totalSlashed);
-        console.log("Punctual users:", punctualCount);
+        console.log("Participants processed:", participantCount);
+        console.log("Punctual users:", round.submitters.length);
     }
 
     /**
-     * @notice Update staking parameters
-     * @param _stakeAmount New stake amount
-     * @param _slashingFraction New slashing fraction (percentage)
+     * @notice Update submission window timing
      * @param _submissionWindow New submission window in seconds
      */
-    function updateParameters(
-        uint256 _stakeAmount,
-        uint256 _slashingFraction,
-        uint256 _submissionWindow
-    ) external onlyOwner {
-        if (_slashingFraction > 100) revert SlashingTooHigh();
+    function updateSubmissionWindow(uint256 _submissionWindow) external onlyOwner {
         if (_submissionWindow < 1 minutes) revert WindowTooShort();
-
-        stakeAmount = _stakeAmount;
-        slashingFraction = _slashingFraction;
         submissionWindow = _submissionWindow;
-
-        emit ParametersUpdated(_stakeAmount, _slashingFraction, _submissionWindow);
+        emit SubmissionWindowUpdated(_submissionWindow);
     }
 
     /**
@@ -561,15 +440,12 @@ contract ShowUpStaking {
 
     /**
      * @notice Get user's stake info for a specific group
-     * @param groupId The group
-     * @param user The user
+     * @dev Stakes are managed by StakingFinal - query that contract directly
      */
     function getGroupStake(uint256 groupId, address user) external view returns (
-        uint256 amount,
-        bool isActive
+        string memory message
     ) {
-        GroupStake memory stake = groupStakes[groupId][user];
-        return (stake.amount, stake.isActive);
+        return "Stakes managed by StakingFinal - query StakingFinal.getStake()";
     }
 
     /**
@@ -653,37 +529,17 @@ contract ShowUpStaking {
 
     /**
      * @notice Check if a user needs to top up their stake for a group
-     * @param groupId The group to check
-     * @param user The user to check
-     * @return needsTopUp True if user's stake is below required amount
-     * @return currentStake User's current stake amount
-     * @return deficit Amount needed to reach minimum stake
+     * @dev Stakes are managed by StakingFinal - query that contract
      */
-    function needsStakeTopUp(uint256 groupId, address user) external view returns (
-        bool needsTopUp,
-        uint256 currentStake,
-        uint256 deficit
+    function needsStakeTopUp(uint256 groupId, address user) external pure returns (
+        string memory message
     ) {
-        GroupStake memory stake = groupStakes[groupId][user];
-        currentStake = stake.amount;
-
-        if (!stake.isActive || currentStake < stakeAmount) {
-            needsTopUp = true;
-            deficit = currentStake < stakeAmount ? stakeAmount - currentStake : stakeAmount;
-        } else {
-            needsTopUp = false;
-            deficit = 0;
-        }
-
-        return (needsTopUp, currentStake, deficit);
+        return "Stakes managed by StakingFinal - query StakingFinal.getStake()";
     }
 
     /**
      * @notice Check if a user can participate in the current round for a group
-     * @param groupId The group to check
-     * @param user The user to check
-     * @return canParticipate True if user can submit/view posts
-     * @return reason Explanation of why or why not
+     * @dev Stake requirements enforced by StakingFinal when getting encryption keys
      */
     function canParticipateInRound(uint256 groupId, address user) external view returns (
         bool canParticipate,
@@ -705,22 +561,12 @@ contract ShowUpStaking {
             return (false, "Submission window closed");
         }
 
-        // Check if user has sufficient stake
-        GroupStake memory stake = groupStakes[groupId][user];
-        if (!stake.isActive || stake.amount < stakeAmount) {
-            uint256 deficit = stake.amount < stakeAmount ? stakeAmount - stake.amount : stakeAmount;
-            return (false, string(abi.encodePacked("Insufficient stake. Need to top up ", _uintToString(deficit), " wei")));
-        }
-
-        return (true, "Can participate");
+        return (true, "Can participate - stake checked by StakingFinal");
     }
 
     /**
      * @notice Check if a user can view posts in the current round for a group
-     * @param groupId The group to check
-     * @param user The user to check
-     * @return canView True if user can view posts
-     * @return reason Explanation of why or why not
+     * @dev Stake requirements enforced by StakingFinal when getting encryption keys
      */
     function canViewRoundPosts(uint256 groupId, address user) external view returns (
         bool canView,
@@ -737,14 +583,7 @@ contract ShowUpStaking {
             return (false, "No active round");
         }
 
-        // Check if user has sufficient stake to be a participant
-        GroupStake memory stake = groupStakes[groupId][user];
-        if (!stake.isActive || stake.amount < stakeAmount) {
-            uint256 deficit = stake.amount < stakeAmount ? stakeAmount - stake.amount : stakeAmount;
-            return (false, string(abi.encodePacked("Cannot view posts. Need to stake ", _uintToString(deficit), " wei to participate")));
-        }
-
-        return (true, "Can view posts");
+        return (true, "Can view posts - stake checked by StakingFinal");
     }
 
     /**
@@ -841,12 +680,11 @@ contract ShowUpStaking {
     }
 
     /**
-     * @notice Update the staking module (admin function)
-     * @param _stakingModule Address of new staking module
-     * @dev Allows swapping between plaintext and FHE implementations
+     * @notice Update StakingFinal contract address
+     * @param _stakingFinal Address of new StakingFinal contract
      */
-    function updateStakingModule(address _stakingModule) external onlyOwner {
-        stakingModule = IStakingOperations(_stakingModule);
-        console.log("Staking module updated to:", _stakingModule);
+    function updateStakingFinal(address _stakingFinal) external onlyOwner {
+        stakingFinalAddress = _stakingFinal;
+        console.log("StakingFinal updated to:", _stakingFinal);
     }
 }

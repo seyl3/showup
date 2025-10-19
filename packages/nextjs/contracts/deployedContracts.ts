@@ -729,7 +729,7 @@ const deployedContracts = {
       deployedOnBlock: 30,
     },
     ShowUpStaking: {
-      address: "0xf7cd8fa9b94db2aa972023b379c7f72c65e4de9d",
+      address: "0x82dc47734901ee7d4f4232f398752cb9dd5daccc",
       abi: [
         {
           type: "constructor",
@@ -740,12 +740,7 @@ const deployedContracts = {
               internalType: "address",
             },
             {
-              name: "_stakingModule",
-              type: "address",
-              internalType: "address",
-            },
-            {
-              name: "_stakingToken",
+              name: "_stakingFinal",
               type: "address",
               internalType: "address",
             },
@@ -1022,14 +1017,9 @@ const deployedContracts = {
           ],
           outputs: [
             {
-              name: "amount",
-              type: "uint256",
-              internalType: "uint256",
-            },
-            {
-              name: "isActive",
-              type: "bool",
-              internalType: "bool",
+              name: "message",
+              type: "string",
+              internalType: "string",
             },
           ],
           stateMutability: "view",
@@ -1269,35 +1259,6 @@ const deployedContracts = {
         },
         {
           type: "function",
-          name: "groupStakes",
-          inputs: [
-            {
-              name: "",
-              type: "uint256",
-              internalType: "uint256",
-            },
-            {
-              name: "",
-              type: "address",
-              internalType: "address",
-            },
-          ],
-          outputs: [
-            {
-              name: "amount",
-              type: "uint256",
-              internalType: "uint256",
-            },
-            {
-              name: "isActive",
-              type: "bool",
-              internalType: "bool",
-            },
-          ],
-          stateMutability: "view",
-        },
-        {
-          type: "function",
           name: "groups",
           inputs: [
             {
@@ -1450,22 +1411,12 @@ const deployedContracts = {
           ],
           outputs: [
             {
-              name: "needsTopUp",
-              type: "bool",
-              internalType: "bool",
-            },
-            {
-              name: "currentStake",
-              type: "uint256",
-              internalType: "uint256",
-            },
-            {
-              name: "deficit",
-              type: "uint256",
-              internalType: "uint256",
+              name: "message",
+              type: "string",
+              internalType: "string",
             },
           ],
-          stateMutability: "view",
+          stateMutability: "pure",
         },
         {
           type: "function",
@@ -1489,6 +1440,16 @@ const deployedContracts = {
               type: "uint256",
               internalType: "uint256",
             },
+            {
+              name: "encryptedSlashPercentage",
+              type: "bytes32",
+              internalType: "bytes32",
+            },
+            {
+              name: "proof",
+              type: "bytes",
+              internalType: "bytes",
+            },
           ],
           outputs: [],
           stateMutability: "nonpayable",
@@ -1508,70 +1469,13 @@ const deployedContracts = {
         },
         {
           type: "function",
-          name: "slashingFraction",
-          inputs: [],
-          outputs: [
-            {
-              name: "",
-              type: "uint256",
-              internalType: "uint256",
-            },
-          ],
-          stateMutability: "view",
-        },
-        {
-          type: "function",
-          name: "stakeAmount",
-          inputs: [],
-          outputs: [
-            {
-              name: "",
-              type: "uint256",
-              internalType: "uint256",
-            },
-          ],
-          stateMutability: "view",
-        },
-        {
-          type: "function",
-          name: "stakeForGroup",
-          inputs: [
-            {
-              name: "groupId",
-              type: "uint256",
-              internalType: "uint256",
-            },
-            {
-              name: "amount",
-              type: "uint256",
-              internalType: "uint256",
-            },
-          ],
-          outputs: [],
-          stateMutability: "nonpayable",
-        },
-        {
-          type: "function",
-          name: "stakingModule",
+          name: "stakingFinalAddress",
           inputs: [],
           outputs: [
             {
               name: "",
               type: "address",
-              internalType: "contract IStakingOperations",
-            },
-          ],
-          stateMutability: "view",
-        },
-        {
-          type: "function",
-          name: "stakingToken",
-          inputs: [],
-          outputs: [
-            {
-              name: "",
-              type: "address",
-              internalType: "contract IERC20",
+              internalType: "address",
             },
           ],
           stateMutability: "view",
@@ -1622,22 +1526,12 @@ const deployedContracts = {
         },
         {
           type: "function",
-          name: "updateParameters",
+          name: "updateStakingFinal",
           inputs: [
             {
-              name: "_stakeAmount",
-              type: "uint256",
-              internalType: "uint256",
-            },
-            {
-              name: "_slashingFraction",
-              type: "uint256",
-              internalType: "uint256",
-            },
-            {
-              name: "_submissionWindow",
-              type: "uint256",
-              internalType: "uint256",
+              name: "_stakingFinal",
+              type: "address",
+              internalType: "address",
             },
           ],
           outputs: [],
@@ -1645,12 +1539,12 @@ const deployedContracts = {
         },
         {
           type: "function",
-          name: "updateStakingModule",
+          name: "updateSubmissionWindow",
           inputs: [
             {
-              name: "_stakingModule",
-              type: "address",
-              internalType: "address",
+              name: "_submissionWindow",
+              type: "uint256",
+              internalType: "uint256",
             },
           ],
           outputs: [],
@@ -1679,19 +1573,6 @@ const deployedContracts = {
             },
           ],
           stateMutability: "view",
-        },
-        {
-          type: "function",
-          name: "withdrawGroupStake",
-          inputs: [
-            {
-              name: "groupId",
-              type: "uint256",
-              internalType: "uint256",
-            },
-          ],
-          outputs: [],
-          stateMutability: "nonpayable",
         },
         {
           type: "event",
@@ -1748,31 +1629,6 @@ const deployedContracts = {
             },
             {
               name: "deadline",
-              type: "uint256",
-              indexed: false,
-              internalType: "uint256",
-            },
-          ],
-          anonymous: false,
-        },
-        {
-          type: "event",
-          name: "ParametersUpdated",
-          inputs: [
-            {
-              name: "stakeAmount",
-              type: "uint256",
-              indexed: false,
-              internalType: "uint256",
-            },
-            {
-              name: "slashingFraction",
-              type: "uint256",
-              indexed: false,
-              internalType: "uint256",
-            },
-            {
-              name: "submissionWindow",
               type: "uint256",
               indexed: false,
               internalType: "uint256",
@@ -1937,6 +1793,19 @@ const deployedContracts = {
         },
         {
           type: "event",
+          name: "SubmissionWindowUpdated",
+          inputs: [
+            {
+              name: "submissionWindow",
+              type: "uint256",
+              indexed: false,
+              internalType: "uint256",
+            },
+          ],
+          anonymous: false,
+        },
+        {
+          type: "event",
           name: "UserJoinedGroup",
           inputs: [
             {
@@ -2090,11 +1959,6 @@ const deployedContracts = {
         },
         {
           type: "error",
-          name: "CannotWithdrawDuringRound",
-          inputs: [],
-        },
-        {
-          type: "error",
           name: "GroupDoesNotExist",
           inputs: [],
         },
@@ -2106,16 +1970,6 @@ const deployedContracts = {
         {
           type: "error",
           name: "GroupNameTooLong",
-          inputs: [],
-        },
-        {
-          type: "error",
-          name: "InsufficientStake",
-          inputs: [],
-        },
-        {
-          type: "error",
-          name: "InvalidAmount",
           inputs: [],
         },
         {
@@ -2136,11 +1990,6 @@ const deployedContracts = {
         {
           type: "error",
           name: "NoActiveRound",
-          inputs: [],
-        },
-        {
-          type: "error",
-          name: "NoActiveStake",
           inputs: [],
         },
         {
@@ -2185,22 +2034,12 @@ const deployedContracts = {
         },
         {
           type: "error",
-          name: "TokenTransferFailed",
-          inputs: [],
-        },
-        {
-          type: "error",
-          name: "TransferFailed",
-          inputs: [],
-        },
-        {
-          type: "error",
           name: "WindowTooShort",
           inputs: [],
         },
       ],
       inheritedFunctions: {},
-      deployedOnBlock: 31,
+      deployedOnBlock: 33,
     },
   },
 } as const;

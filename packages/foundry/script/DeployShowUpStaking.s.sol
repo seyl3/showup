@@ -36,13 +36,12 @@ contract DeployShowUpStaking is ScaffoldETHDeploy {
         PlaintextStaking stakingModule = new PlaintextStaking();
         console.log("PlaintextStaking module deployed at:", address(stakingModule));
 
-        // Deploy ShowUpStaking with staking module and token
-        ShowUpStaking showUpStaking = new ShowUpStaking(deployer, address(stakingModule), address(stakingToken));
+        // Deploy ShowUpStaking with PlaintextStaking (for testing)
+        // NOTE: In production, replace with actual StakingFinal address
+        ShowUpStaking showUpStaking = new ShowUpStaking(deployer, address(stakingModule));
         console.log("ShowUpStaking deployed at:", address(showUpStaking));
         console.log("Owner:", deployer);
-        console.log("Staking Token:", address(stakingToken));
-        console.log("Stake Amount:", showUpStaking.stakeAmount());
-        console.log("Slashing Fraction:", showUpStaking.slashingFraction(), "%");
+        console.log("StakingFinal address:", address(stakingModule));
         console.log("Submission Window:", showUpStaking.submissionWindow(), "seconds");
     }
 }

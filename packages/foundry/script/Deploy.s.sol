@@ -12,6 +12,8 @@ import "../contracts/ShowUpToken.sol";
  *      - Includes forge-std/Script.sol for deployment
  *      - Includes ScaffoldEthDeployerRunner modifier
  *      - Provides `deployer` variable
+ *
+ * IMPORTANT: You must first deploy StakingFinal via Hardhat, then use its address here
  * Example:
  * yarn deploy  # local anvil chain
  * yarn deploy --network base # live network (requires keystore)
@@ -27,22 +29,22 @@ contract Deploy is ScaffoldETHDeploy {
      *      - Export contract addresses & ABIs to `nextjs` packages
      */
     function run() external ScaffoldEthDeployerRunner {
-        // Deploy ShowUpToken (test token with public mint)
-        ShowUpToken stakingToken = new ShowUpToken();
-        console.log("ShowUpToken deployed at:", address(stakingToken));
-        console.log("Initial supply minted to deployer:", stakingToken.balanceOf(deployer));
+        // TODO: Replace with actual StakingFinal address after deploying via Hardhat
+        // For now, use a placeholder address
+        address stakingFinalAddress = address(0x0); // REPLACE THIS!
 
-        // Deploy PlaintextStaking module
-        PlaintextStaking stakingModule = new PlaintextStaking();
-        console.log("PlaintextStaking module deployed at:", address(stakingModule));
+        console.log("\n=== IMPORTANT ===");
+        console.log("Deploy StakingFinal via Hardhat first, then update stakingFinalAddress above!");
+        console.log("=================\n");
 
-        // Deploy ShowUpStaking with staking module and token
-        ShowUpStaking showUpStaking = new ShowUpStaking(deployer, address(stakingModule), address(stakingToken));
+        // Deploy ShowUpStaking (coordinator only)
+        ShowUpStaking showUpStaking = new ShowUpStaking(deployer, stakingFinalAddress);
         console.log("ShowUpStaking deployed at:", address(showUpStaking));
         console.log("Owner:", deployer);
-        console.log("Staking Token:", address(stakingToken));
-        console.log("Stake Amount:", showUpStaking.stakeAmount());
-        console.log("Slashing Fraction:", showUpStaking.slashingFraction(), "%");
+        console.log("StakingFinal address:", stakingFinalAddress);
         console.log("Submission Window:", showUpStaking.submissionWindow(), "seconds");
+
+        console.log("\n=== DEPLOYMENT COMPLETE ===");
+        console.log("All stake management is handled by StakingFinal at:", stakingFinalAddress);
     }
 }
