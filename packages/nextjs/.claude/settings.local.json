@@ -5,7 +5,9 @@
       "Read(//c/Users/jeann/ETHrome/temp-show-up-stake/src/**)",
       "Read(//c/Users/jeann/ETHrome/temp-show-up-stake/**)",
       "Bash(yarn build)",
-      "Bash(cat C:/Users/jeann/ETHrome/showup/packages/nextjs/public/.env)"
+      "Bash(cat C:/Users/jeann/ETHrome/showup/packages/nextjs/public/.env)",
+      "Bash(yarn format)",
+      "mcp__ide__getDiagnostics"
     ],
     "deny": [],
     "ask": []

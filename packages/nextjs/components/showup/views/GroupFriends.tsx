@@ -27,7 +27,11 @@ export const GroupFriends: React.FC<GroupFriendsProps> = ({ groupName, members, 
   return (
     <div className="min-h-screen animate-fade-in px-6 py-8">
       {/* Back button */}
-      <button onClick={onBack} className="mb-6 text-lg hover:opacity-70 transition-all">
+      <button
+        onClick={onBack}
+        className="mb-6 px-6 py-3 rounded-2xl font-semibold border-2 transition-all hover:scale-105"
+        style={{ borderColor: "hsl(var(--primary))", color: "hsl(var(--primary))" }}
+      >
         ← Back
       </button>
 
@@ -35,14 +39,14 @@ export const GroupFriends: React.FC<GroupFriendsProps> = ({ groupName, members, 
       <div className="max-w-2xl mx-auto">
         <h2 className="text-3xl font-bold mb-8">
           <span className="font-handwritten" style={{ color: "hsl(var(--primary))" }}>
-            #
+            {groupName}
           </span>{" "}
-          {groupName} Friends
+          members
         </h2>
 
         {/* Current members */}
         <div className="bg-white/90 backdrop-blur-sm rounded-3xl p-6 shadow-lg mb-6">
-          <h3 className="text-xl font-bold mb-4">New Arms:</h3>
+          <h3 className="text-xl font-bold mb-4">Members:</h3>
           <div className="space-y-3">
             {members.map((member, idx) => (
               <div
@@ -86,12 +90,6 @@ export const GroupFriends: React.FC<GroupFriendsProps> = ({ groupName, members, 
               Add
             </button>
           </div>
-          <button
-            className="w-full py-3 px-6 rounded-2xl font-semibold border-2 transition-all hover:scale-105"
-            style={{ borderColor: "hsl(var(--primary))" }}
-          >
-            Invite
-          </button>
         </div>
       </div>
     </div>

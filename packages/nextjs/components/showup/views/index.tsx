@@ -8,3 +8,4 @@ export { FeedView } from "./FeedView";
 export { GroupPage } from "./GroupPage";
 export { GroupFriends } from "./GroupFriends";
 export { CreateGroup } from "./CreateGroup";
+export { PostCommentView } from "./PostCommentView";

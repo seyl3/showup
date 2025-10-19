@@ -16,22 +16,26 @@ export const UserProfile: React.FC<UserProfileProps> = ({ username, streak, stak
   return (
     <div className="min-h-screen animate-fade-in px-6 py-8">
       {/* Back button */}
-      <button onClick={onBack} className="mb-6 text-lg hover:opacity-70 transition-all">
+      <button
+        onClick={onBack}
+        className="mt-4 ml-4 mb-6 px-6 py-3 rounded-2xl font-semibold border-2 transition-all hover:scale-105"
+        style={{ borderColor: "hsl(var(--primary))", color: "hsl(var(--primary))" }}
+      >
         ← Back
       </button>
 
       {/* Profile info */}
       <div className="max-w-lg mx-auto">
         <div className="bg-white/90 backdrop-blur-sm rounded-3xl p-8 shadow-lg mb-6">
-          {/* Profile picture and username */}
-          <div className="flex items-center gap-4 mb-8">
+          {/* Profile picture and username - vertical layout */}
+          <div className="flex flex-col items-center gap-4 mb-8">
             <div
-              className="w-20 h-20 rounded-full flex items-center justify-center"
+              className="w-32 h-32 rounded-full flex items-center justify-center"
               style={{ background: "hsl(var(--primary))" }}
             >
-              <span className="text-white text-3xl font-bold">{username[0].toUpperCase()}</span>
+              <span className="text-white text-5xl font-bold">{username[0].toUpperCase()}</span>
             </div>
-            <div>
+            <div className="text-center">
               <p className="text-2xl font-bold">{username}.showup.eth</p>
             </div>
           </div>
@@ -56,38 +60,38 @@ export const UserProfile: React.FC<UserProfileProps> = ({ username, streak, stak
           </div>
         </div>
 
-        {/* Resign button */}
-        <button
-          onClick={() => setShowConfirmation(true)}
-          className="w-full py-4 px-6 rounded-2xl text-lg font-semibold text-white transition-all hover:scale-105 shadow-lg"
-          style={{ background: "hsl(var(--brand-red))" }}
-        >
-          RESIGN
-        </button>
+        {/* Delete account button - smaller and darker red */}
+        <div className="flex justify-center">
+          <button
+            onClick={() => setShowConfirmation(true)}
+            className="py-2 px-8 rounded-2xl text-sm font-semibold text-white transition-all hover:scale-105 shadow-md"
+            style={{ background: "hsl(0, 70%, 40%)" }}
+          >
+            Delete Account
+          </button>
+        </div>
       </div>
 
       {/* Confirmation modal */}
       {showConfirmation && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 px-6">
-          <div className="bg-white rounded-3xl p-8 max-w-md shadow-2xl">
-            <h3 className="text-2xl font-bold mb-4">Are you sure?</h3>
-            <p className="text-lg mb-6 opacity-70">
-              Are you sure you want to quit the app? This action cannot be undone.
-            </p>
-            <div className="flex gap-4">
+          <div className="bg-white rounded-3xl p-6 max-w-sm shadow-2xl">
+            <h3 className="text-xl font-bold mb-3 text-center">Are you sure? 😢</h3>
+            <p className="text-base mb-5 opacity-70 text-center">Your friends are going to miss you...</p>
+            <div className="flex gap-3">
               <button
                 onClick={() => setShowConfirmation(false)}
-                className="flex-1 py-3 px-6 rounded-2xl font-semibold border-2 transition-all hover:scale-105"
-                style={{ borderColor: "hsl(var(--border))" }}
+                className="flex-1 py-2 px-4 rounded-2xl text-sm font-semibold border-2 transition-all hover:scale-105"
+                style={{ borderColor: "hsl(var(--primary))", color: "hsl(var(--primary))" }}
               >
                 Cancel
               </button>
               <button
                 onClick={onResign}
-                className="flex-1 py-3 px-6 rounded-2xl font-semibold text-white transition-all hover:scale-105"
-                style={{ background: "hsl(var(--brand-red))" }}
+                className="flex-1 py-2 px-4 rounded-2xl text-sm font-semibold text-white transition-all hover:scale-105"
+                style={{ background: "hsl(0, 70%, 40%)" }}
               >
-                Resign
+                Delete
               </button>
             </div>
           </div>

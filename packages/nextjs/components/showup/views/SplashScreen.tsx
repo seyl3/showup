@@ -40,14 +40,9 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
         );
       }}
     >
-      {/* Left green bar */}
-      <div className="fixed left-0 top-0 bottom-0 w-16 md:w-24" style={{ background: "hsl(var(--primary))" }} />
-
-      {/* Right green bar */}
-      <div className="fixed right-0 top-0 bottom-0 w-16 md:w-24" style={{ background: "hsl(var(--primary))" }} />
-
-      {/* Title with split animation */}
-      <div className="relative z-10">
+      {/* Title with vertical layout and split animation */}
+      <div className="relative z-10 flex flex-col items-center">
+        {/* $how - slides up */}
         <div className={`${isSwiping ? "animate-slide-up-out" : ""}`}>
           <span className="font-handwritten text-7xl md:text-9xl" style={{ color: "hsl(var(--primary-bright))" }}>
             $
@@ -56,6 +51,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
             how
           </span>
         </div>
+        {/* Up - slides down */}
         <div className={`${isSwiping ? "animate-slide-down-out" : ""}`}>
           <span className="font-handwritten text-7xl md:text-9xl" style={{ color: "hsl(var(--foreground))" }}>
             Up
@@ -70,6 +66,16 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
           <path d="M12 19V5M12 5L5 12M12 5L19 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
         </svg>
       </div>
+
+      {/* Huge discrete button alternative to swipe */}
+      <button
+        onClick={handleSwipeUp}
+        className="fixed bottom-32 right-8 w-32 h-32 rounded-full flex items-center justify-center transition-all opacity-10 hover:opacity-40 hover:scale-110 text-6xl"
+        style={{ background: "rgba(0, 0, 0, 0.1)" }}
+        aria-label="Continue"
+      >
+        ↑
+      </button>
     </div>
   );
 };

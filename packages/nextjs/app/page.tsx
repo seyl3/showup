@@ -10,6 +10,7 @@ import {
   GroupPage,
   MainAppNoGroups,
   MainAppWithGroups,
+  PostCommentView,
   SplashScreen,
   UserProfile,
   ValuePropLogin,
@@ -18,7 +19,17 @@ import {
 import { useScaffoldReadContract, useScaffoldWriteContract } from "~~/hooks/scaffold-eth";
 import { useAutoDetectShowUpENS } from "~~/hooks/useAutoDetectShowUpENS";
 
-type View = "splash" | "login" | "welcome" | "main" | "profile" | "feed" | "group" | "groupFriends" | "createGroup";
+type View =
+  | "splash"
+  | "login"
+  | "welcome"
+  | "main"
+  | "profile"
+  | "feed"
+  | "group"
+  | "groupFriends"
+  | "createGroup"
+  | "postComment";
 
 const Home: NextPage = () => {
   const { address: connectedAddress } = useAccount();
@@ -27,6 +38,7 @@ const Home: NextPage = () => {
   // View state management
   const [currentView, setCurrentView] = useState<View>("splash");
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const [selectedPostUsername, setSelectedPostUsername] = useState<string | null>(null);
 
   // Read user groups from contract
   const { data: userGroups } = useScaffoldReadContract({
@@ -40,26 +52,29 @@ const Home: NextPage = () => {
     functionName: "stakeAmount",
   });
 
-  // Get specific group info when a group is selected
+  // Get specific group info when a group is selected (skip contract calls for demo groups)
+  const isDemoGroup =
+    selectedGroupId === "demo" ||
+    selectedGroupId === "demo2" ||
+    selectedGroupId === "demo3" ||
+    selectedGroupId === "demo4";
+
   const { data: selectedGroupInfo } = useScaffoldReadContract({
     contractName: "ShowUpStaking",
     functionName: "getGroup",
-    args: selectedGroupId ? [BigInt(selectedGroupId)] : [BigInt(0)],
+    args: selectedGroupId && !isDemoGroup ? [BigInt(selectedGroupId)] : undefined,
   });
 
   const { data: selectedGroupMembers } = useScaffoldReadContract({
     contractName: "ShowUpStaking",
     functionName: "getGroupMembers",
-    args: selectedGroupId ? [BigInt(selectedGroupId)] : [BigInt(0)],
+    args: selectedGroupId && !isDemoGroup ? [BigInt(selectedGroupId)] : undefined,
   });
 
   const { data: userGroupStake } = useScaffoldReadContract({
     contractName: "ShowUpStaking",
     functionName: "getGroupStake",
-    args:
-      selectedGroupId && connectedAddress
-        ? [BigInt(selectedGroupId), connectedAddress]
-        : [BigInt(0), "0x0000000000000000000000000000000000000000" as `0x${string}`],
+    args: selectedGroupId && !isDemoGroup && connectedAddress ? [BigInt(selectedGroupId), connectedAddress] : undefined,
   });
 
   // Write functions
@@ -108,6 +123,11 @@ const Home: NextPage = () => {
 
   const handleSubmitPost = async () => {
     if (!selectedGroupId) return;
+    // Demo group: just show a mock success message
+    if (selectedGroupId === "demo") {
+      console.log("Demo post submitted!");
+      return;
+    }
     try {
       const contentHash = `0x${"post".padEnd(64, "0")}` as `0x${string}`;
       await submitPost({
@@ -121,6 +141,12 @@ const Home: NextPage = () => {
 
   const handleQuitGroup = async () => {
     if (!selectedGroupId) return;
+    // Demo group: just return to main view
+    if (selectedGroupId === "demo") {
+      setCurrentView("main");
+      setSelectedGroupId(null);
+      return;
+    }
     try {
       await leaveGroup({
         functionName: "leaveGroup",
@@ -137,13 +163,36 @@ const Home: NextPage = () => {
   const username = fullDomain ? fullDomain.replace(".showup.eth", "") : "user";
 
   // Mock data for demonstration (replace with real data from contracts/XMTP)
-  const mockGroups = userGroups
-    ? userGroups.map(id => ({
-        id: id.toString(),
-        name: `Group ${id}`,
-        profilePicture: undefined,
-      }))
-    : [];
+  const mockGroups =
+    userGroups && userGroups.length > 0
+      ? userGroups.map(id => ({
+          id: id.toString(),
+          name: `Group ${id}`,
+          profilePicture: undefined,
+        }))
+      : [
+          // Default fake groups to show content
+          {
+            id: "demo",
+            name: "Demo Friends",
+            profilePicture: undefined,
+          },
+          {
+            id: "demo2",
+            name: "Family",
+            profilePicture: undefined,
+          },
+          {
+            id: "demo3",
+            name: "Work Squad",
+            profilePicture: undefined,
+          },
+          {
+            id: "demo4",
+            name: "Travel Buddies",
+            profilePicture: undefined,
+          },
+        ];
 
   const mockPosts = [
     {
@@ -159,19 +208,38 @@ const Home: NextPage = () => {
     },
   ];
 
-  const mockMembers = selectedGroupMembers
-    ? selectedGroupMembers.map((addr, idx) => ({
-        username: `user${idx}`,
-        hasPosted: idx % 2 === 0,
-      }))
-    : [];
+  // Mock data for demo group
+  const demoMembers = [
+    { username: "alice", hasPosted: true },
+    { username: "bob", hasPosted: true },
+    { username: "charlie", hasPosted: true },
+    { username: "diana", hasPosted: true },
+    { username: "eve", hasPosted: false },
+  ];
 
-  const mockFriends = selectedGroupMembers
-    ? selectedGroupMembers.slice(0, 3).map((addr, idx) => ({
-        name: `Friend${idx}`,
-        username: `friend${idx}.showup.eth`,
-      }))
-    : [];
+  const demoFriends = [
+    { name: "Alice", username: "alice.showup.eth" },
+    { name: "Bob", username: "bob.showup.eth" },
+    { name: "Charlie", username: "charlie.showup.eth" },
+  ];
+
+  const mockMembers = isDemoGroup
+    ? demoMembers
+    : selectedGroupMembers
+      ? selectedGroupMembers.map((addr, idx) => ({
+          username: `user${idx}`,
+          hasPosted: idx % 2 === 0,
+        }))
+      : [];
+
+  const mockFriends = isDemoGroup
+    ? demoFriends
+    : selectedGroupMembers
+      ? selectedGroupMembers.slice(0, 3).map((addr, idx) => ({
+          name: `Friend${idx}`,
+          username: `friend${idx}.showup.eth`,
+        }))
+      : [];
 
   // If still loading ENS, show loading state
   if (ensLoading && connectedAddress) {
@@ -191,17 +259,17 @@ const Home: NextPage = () => {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen p-8 animate-fade-in">
         <div
-          className="bg-white/90 backdrop-blur-sm border-2 rounded-3xl p-12 max-w-md text-center shadow-lg"
+          className="bg-white/90 backdrop-blur-sm border-2 rounded-2xl p-6 max-w-sm text-center shadow-lg"
           style={{ borderColor: "hsl(var(--primary))" }}
         >
-          <h1 className="text-5xl font-handwritten mb-6" style={{ color: "hsl(var(--foreground))" }}>
+          <h1 className="text-3xl font-handwritten mb-4" style={{ color: "hsl(var(--foreground))" }}>
             <span style={{ color: "hsl(var(--primary-bright))" }}>$</span>
             <span>howUp</span>
           </h1>
-          <p className="text-lg mb-6" style={{ color: "hsl(var(--foreground))" }}>
+          <p className="text-base mb-4" style={{ color: "hsl(var(--foreground))" }}>
             Please connect your wallet to continue
           </p>
-          <p className="text-sm opacity-60">Use the Connect Wallet button in the header</p>
+          <p className="text-xs opacity-60">Use the Connect Wallet button in the header</p>
         </div>
       </div>
     );
@@ -246,19 +314,38 @@ const Home: NextPage = () => {
           userPost={{ id: "user", username, timestamp: "Just now" }}
           onToggleView={view => setCurrentView(view === "all" ? "main" : "feed")}
           onViewProfile={() => setCurrentView("profile")}
+          onViewPost={postUsername => {
+            setSelectedPostUsername(postUsername);
+            setCurrentView("postComment");
+          }}
         />
       );
 
     case "group":
-      if (!selectedGroupId || !selectedGroupInfo) {
+      if (!selectedGroupId) {
+        setCurrentView("main");
+        return null;
+      }
+      // For demo group, use mock data; for real groups, need contract data
+      if (!isDemoGroup && !selectedGroupInfo) {
         setCurrentView("main");
         return null;
       }
       return (
         <GroupPage
           groupId={selectedGroupId}
-          groupName={selectedGroupInfo[1] || "Group"}
-          stakeAmount={userGroupStake ? Number(userGroupStake[0]) / 1e18 : 0}
+          groupName={
+            selectedGroupId === "demo"
+              ? "Demo Friends"
+              : selectedGroupId === "demo2"
+                ? "Family"
+                : selectedGroupId === "demo3"
+                  ? "Work Squad"
+                  : selectedGroupId === "demo4"
+                    ? "Travel Buddies"
+                    : selectedGroupInfo?.[1] || "Group"
+          }
+          stakeAmount={isDemoGroup ? 0.01 : userGroupStake ? Number(userGroupStake[0]) / 1e18 : 0}
           requiredStake={requiredStakeAmount ? Number(requiredStakeAmount) / 1e18 : 0.01}
           onBack={() => {
             setCurrentView("main");
@@ -267,18 +354,37 @@ const Home: NextPage = () => {
           onQuit={handleQuitGroup}
           onManageFriends={() => setCurrentView("groupFriends")}
           onSubmitPost={handleSubmitPost}
+          onViewPost={postUsername => {
+            setSelectedPostUsername(postUsername);
+            setCurrentView("postComment");
+          }}
           members={mockMembers}
         />
       );
 
     case "groupFriends":
-      if (!selectedGroupId || !selectedGroupInfo) {
+      if (!selectedGroupId) {
+        setCurrentView("main");
+        return null;
+      }
+      // For demo group, use mock data; for real groups, need contract data
+      if (!isDemoGroup && !selectedGroupInfo) {
         setCurrentView("main");
         return null;
       }
       return (
         <GroupFriends
-          groupName={selectedGroupInfo[1] || "Group"}
+          groupName={
+            selectedGroupId === "demo"
+              ? "Demo Friends"
+              : selectedGroupId === "demo2"
+                ? "Family"
+                : selectedGroupId === "demo3"
+                  ? "Work Squad"
+                  : selectedGroupId === "demo4"
+                    ? "Travel Buddies"
+                    : selectedGroupInfo?.[1] || "Group"
+          }
           members={mockFriends}
           onBack={() => setCurrentView("group")}
           onAddFriend={username => {
@@ -289,6 +395,26 @@ const Home: NextPage = () => {
 
     case "createGroup":
       return <CreateGroup onBack={() => setCurrentView("main")} onCreate={name => handleCreateGroup(name)} />;
+
+    case "postComment":
+      if (!selectedPostUsername) {
+        setCurrentView("main");
+        return null;
+      }
+      return (
+        <PostCommentView
+          username={selectedPostUsername}
+          timestamp="2 minutes ago"
+          existingComments={[{ username: "charlie", text: "Amazing!", timestamp: "1 min ago" }]}
+          onBack={() => {
+            setCurrentView(selectedGroupId ? "group" : "feed");
+            setSelectedPostUsername(null);
+          }}
+          onAddComment={text => {
+            console.log("New comment:", text);
+          }}
+        />
+      );
 
     case "main":
     default:
