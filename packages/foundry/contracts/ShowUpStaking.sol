@@ -2,11 +2,13 @@
 pragma solidity >=0.8.0 <0.9.0;
 
 import "forge-std/console.sol";
+import "./IStakingOperations.sol";
 
 /**
  * @title ShowUpStaking
  * @notice Staking and slashing contract for ShowUp social app
  * @dev Users stake tokens, and those who don't post on time get slashed
+ *      Now uses modular staking operations (can swap between plaintext and FHE)
  */
 contract ShowUpStaking {
     // ========== CUSTOM ERRORS ==========
@@ -40,6 +42,9 @@ contract ShowUpStaking {
     address public immutable owner;
     address public automationContract; // Chainlink automation contract
 
+    // Staking module (can be plaintext or FHE-based)
+    IStakingOperations public stakingModule;
+
     // Staking parameters
     uint256 public stakeAmount = 0.01 ether;           // Fixed stake amount (s)
     uint256 public slashingFraction = 30;              // 30% slashing (f = 0.3)
@@ -60,7 +65,7 @@ contract ShowUpStaking {
     mapping(address => uint256[]) public userGroups;           // Groups a user belongs to
     mapping(uint256 => mapping(address => bool)) public isGroupMember;
 
-    // Per-group staking
+    // Per-group staking (now managed by staking module)
     struct GroupStake {
         uint256 amount;
         bool isActive;
@@ -146,9 +151,11 @@ contract ShowUpStaking {
 
     // ========== CONSTRUCTOR ==========
 
-    constructor(address _owner) {
+    constructor(address _owner, address _stakingModule) {
         owner = _owner;
+        stakingModule = IStakingOperations(_stakingModule);
         console.log("ShowUpStaking deployed by:", _owner);
+        console.log("Using staking module:", _stakingModule);
     }
 
     // ========== STAKING FUNCTIONS ==========
@@ -165,9 +172,17 @@ contract ShowUpStaking {
 
         GroupStake storage userStake = groupStakes[groupId][msg.sender];
 
-        // Add to existing stake or create new one
-        userStake.amount += msg.value;
+        // Update local tracking
+        uint256 newAmount = userStake.amount + msg.value;
+        userStake.amount = newAmount;
         userStake.isActive = true;
+
+        // Update staking module
+        if (stakingModule.stakeExists(groupId, msg.sender)) {
+            stakingModule.addToStake(groupId, msg.sender, msg.value);
+        } else {
+            stakingModule.setStake(groupId, msg.sender, newAmount);
+        }
 
         emit StakeDeposited(groupId, msg.sender, msg.value);
         console.log("User staked for group:", groupId);
@@ -184,8 +199,13 @@ contract ShowUpStaking {
         if (activeGroupRounds[groupId].isActive) revert CannotWithdrawDuringRound();
 
         uint256 amount = groupStakes[groupId][msg.sender].amount;
+
+        // Update local tracking
         groupStakes[groupId][msg.sender].isActive = false;
         groupStakes[groupId][msg.sender].amount = 0;
+
+        // Update staking module
+        stakingModule.removeStake(groupId, msg.sender);
 
         (bool success, ) = msg.sender.call{value: amount}("");
         if (!success) revert TransferFailed();
@@ -392,10 +412,18 @@ contract ShowUpStaking {
 
             // Check if participant submitted on time
             if (!groupRoundSubmissions[groupId][currentRound][participant].submitted) {
-                // User didn't submit - SLASH them
+                // User didn't submit - SLASH them using staking module
                 GroupStake storage userStake = groupStakes[groupId][participant];
-                uint256 slashAmount = (userStake.amount * slashingFraction) / 100;
-                userStake.amount -= slashAmount;
+
+                // Slash using staking module
+                (uint256 slashAmount, uint256 newStake) = stakingModule.slash(
+                    groupId,
+                    participant,
+                    slashingFraction
+                );
+
+                // Update local tracking
+                userStake.amount = newStake;
                 totalSlashed += slashAmount;
 
                 // If stake falls below minimum threshold (1% of required stake), auto-deactivate
@@ -416,7 +444,13 @@ contract ShowUpStaking {
 
             for (uint256 i = 0; i < round.submitters.length; i++) {
                 address user = round.submitters[i];
-                groupStakes[groupId][user].amount += rewardPerUser;
+
+                // Add reward using staking module
+                uint256 newStake = stakingModule.addReward(groupId, user, rewardPerUser);
+
+                // Update local tracking
+                groupStakes[groupId][user].amount = newStake;
+
                 emit RewardClaimed(groupId, currentRound, user, rewardPerUser);
             }
 
@@ -789,5 +823,15 @@ contract ShowUpStaking {
     function groupExists(uint256 groupId) external view returns (bool) {
         if (groupId == 0 || groupId > groupCounter) return false;
         return groups[groupId].memberCount > 0;
+    }
+
+    /**
+     * @notice Update the staking module (admin function)
+     * @param _stakingModule Address of new staking module
+     * @dev Allows swapping between plaintext and FHE implementations
+     */
+    function updateStakingModule(address _stakingModule) external onlyOwner {
+        stakingModule = IStakingOperations(_stakingModule);
+        console.log("Staking module updated to:", _stakingModule);
     }
 }

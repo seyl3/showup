@@ -3,6 +3,7 @@ pragma solidity ^0.8.19;
 
 import "./DeployHelpers.s.sol";
 import "../contracts/ShowUpStaking.sol";
+import "../contracts/PlaintextStaking.sol";
 
 /**
  * @notice Deploy script for ShowUpStaking contract
@@ -25,7 +26,12 @@ contract DeployShowUpStaking is ScaffoldETHDeploy {
      *      - Export contract addresses & ABIs to `nextjs` packages
      */
     function run() external ScaffoldEthDeployerRunner {
-        ShowUpStaking showUpStaking = new ShowUpStaking(deployer);
+        // Deploy PlaintextStaking module first
+        PlaintextStaking stakingModule = new PlaintextStaking();
+        console.log("PlaintextStaking module deployed at:", address(stakingModule));
+
+        // Deploy ShowUpStaking with staking module
+        ShowUpStaking showUpStaking = new ShowUpStaking(deployer, address(stakingModule));
         console.log("ShowUpStaking deployed at:", address(showUpStaking));
         console.log("Owner:", deployer);
         console.log("Stake Amount:", showUpStaking.stakeAmount());

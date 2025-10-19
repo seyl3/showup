@@ -3,9 +3,11 @@ pragma solidity ^0.8.13;
 
 import "forge-std/Test.sol";
 import "../contracts/ShowUpStaking.sol";
+import "../contracts/PlaintextStaking.sol";
 
 contract ShowUpStakingTest is Test {
     ShowUpStaking public stakingContract;
+    PlaintextStaking public stakingModule;
 
     // Test users
     address public owner;
@@ -45,8 +47,11 @@ contract ShowUpStakingTest is Test {
         eve = makeAddr("eve");
         frank = makeAddr("frank");
 
-        // Deploy contract
-        stakingContract = new ShowUpStaking(owner);
+        // Deploy PlaintextStaking module first
+        stakingModule = new PlaintextStaking();
+
+        // Deploy contract with staking module
+        stakingContract = new ShowUpStaking(owner, address(stakingModule));
 
         // Give everyone some ETH for testing
         vm.deal(alice, 100 ether);
@@ -411,7 +416,7 @@ contract ShowUpStakingTest is Test {
         uint256 groupId = stakingContract.createGroup("Test Group");
 
         vm.prank(bob);
-        vm.expectRevert(abi.encodeWithSignature("NotGroupCreator()"));
+        vm.expectRevert(abi.encodeWithSignature("NotAuthorized()"));
         stakingContract.triggerNotification(groupId);
     }
 

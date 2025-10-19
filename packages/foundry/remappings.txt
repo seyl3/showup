@@ -1,2 +1,4 @@
 @openzeppelin/contracts/=lib/openzeppelin-contracts/contracts
-  
+fhevm/=lib/fhevm/
+@zama-fhe/oracle-solidity/=lib/oracle-solidity/
+encrypted-types/=lib/encrypted-types/
