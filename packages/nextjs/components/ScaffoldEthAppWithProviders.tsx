@@ -24,7 +24,17 @@ const ScaffoldEthApp = ({ children }: { children: React.ReactNode }) => {
         <main className="relative flex flex-col flex-1">{children}</main>
         <Footer />
       </div>
-      <Toaster />
+      <Toaster
+        position="top-center"
+        toastOptions={{
+          duration: 2000,
+        }}
+        containerStyle={{
+          top: 80,
+        }}
+        // Limit visible toasts - old ones auto-dismiss when more than 2 are queued
+        gutter={8}
+      />
     </>
   );
 };

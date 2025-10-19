@@ -8,6 +8,10 @@ import {
   InformationCircleIcon,
 } from "@heroicons/react/24/solid";
 
+// Track active toasts and auto-dismiss old ones when limit is exceeded
+const MAX_VISIBLE_TOASTS = 2;
+let activeToasts: string[] = [];
+
 type NotificationProps = {
   content: React.ReactNode;
   status: "success" | "info" | "loading" | "error" | "warning";
@@ -30,7 +34,7 @@ const ENUM_STATUSES = {
   warning: <ExclamationTriangleIcon className="w-7 text-warning" />,
 };
 
-const DEFAULT_DURATION = 3000;
+const DEFAULT_DURATION = 2000; // 2 seconds max
 const DEFAULT_POSITION: ToastPosition = "top-center";
 
 /**
@@ -43,7 +47,15 @@ const Notification = ({
   icon,
   position = DEFAULT_POSITION,
 }: NotificationProps) => {
-  return toast.custom(
+  // Auto-dismiss old toasts when limit is exceeded
+  if (activeToasts.length >= MAX_VISIBLE_TOASTS) {
+    const toastToRemove = activeToasts.shift(); // Remove oldest
+    if (toastToRemove) {
+      toast.dismiss(toastToRemove);
+    }
+  }
+
+  const toastId = toast.custom(
     (t: Toast) => (
       <div
         className={`flex flex-row items-start justify-between max-w-sm rounded-xl shadow-center shadow-accent bg-base-200 p-4 transform-gpu relative transition-all duration-500 ease-in-out space-x-2
@@ -66,6 +78,16 @@ const Notification = ({
       position,
     },
   );
+
+  // Track this toast
+  activeToasts.push(toastId);
+
+  // Auto-remove from tracking when dismissed
+  setTimeout(() => {
+    activeToasts = activeToasts.filter(id => id !== toastId);
+  }, status === "loading" ? 60000 : duration); // Clean up after duration or 60s for loading
+
+  return toastId;
 };
 
 export const notification = {

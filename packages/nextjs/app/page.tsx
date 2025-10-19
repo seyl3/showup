@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import type { NextPage } from "next";
+import { parseEther } from "viem";
 import { CountdownTimer } from "~~/components/CountdownTimer";
 import { ParticipantSwitcher } from "~~/components/ParticipantSwitcher";
 import { Address } from "~~/components/scaffold-eth";
-import { useHardcodedWriteContract, useScaffoldReadContract } from "~~/hooks/scaffold-eth";
+import { useDeployedContractInfo, useHardcodedWriteContract, useScaffoldReadContract } from "~~/hooks/scaffold-eth";
 import { useHardcodedWallet } from "~~/hooks/useHardcodedWallet";
+import { notification } from "~~/utils/scaffold-eth";
 
 const Home: NextPage = () => {
   const { address: connectedAddress } = useHardcodedWallet();
@@ -93,6 +95,23 @@ const Home: NextPage = () => {
     args: [BigInt(groupIdInput || "0"), connectedAddress],
   });
 
+  // Get ShowUpStaking contract address
+  const { data: stakingContractInfo } = useDeployedContractInfo("ShowUpStaking");
+  const stakingContractAddress = stakingContractInfo?.address;
+
+  // Token-related reads
+  const { data: tokenBalance, refetch: refetchTokenBalance } = useScaffoldReadContract({
+    contractName: "ShowUpToken",
+    functionName: "balanceOf",
+    args: [connectedAddress],
+  });
+
+  const { data: tokenAllowance, refetch: refetchAllowance } = useScaffoldReadContract({
+    contractName: "ShowUpToken",
+    functionName: "allowance",
+    args: [connectedAddress, stakingContractAddress],
+  });
+
   // Write functions using hardcoded accounts
   const { writeContractAsync: createGroup } = useHardcodedWriteContract({ contractName: "ShowUpStaking" });
   const { writeContractAsync: joinGroup } = useHardcodedWriteContract({ contractName: "ShowUpStaking" });
@@ -101,6 +120,8 @@ const Home: NextPage = () => {
   const { writeContractAsync: submitPost } = useHardcodedWriteContract({ contractName: "ShowUpStaking" });
   const { writeContractAsync: triggerNotification } = useHardcodedWriteContract({ contractName: "ShowUpStaking" });
   const { writeContractAsync: resolveRound } = useHardcodedWriteContract({ contractName: "ShowUpStaking" });
+  const { writeContractAsync: approveToken } = useHardcodedWriteContract({ contractName: "ShowUpToken" });
+  const { writeContractAsync: mintTokens } = useHardcodedWriteContract({ contractName: "ShowUpToken" });
 
   const handleCreateGroup = async () => {
     if (!newGroupName) return;
@@ -142,15 +163,64 @@ const Home: NextPage = () => {
   };
 
   const handleStakeForGroup = async () => {
-    if (!stakeGroupId || !stakeAmount) return;
+    if (!stakeGroupId || !stakeAmount || !stakingContractAddress) return;
+
+    const loadingToast = notification.loading("Processing...");
+
     try {
+      const amountWei = parseEther(stakeAmount);
+      const currentAllowance = tokenAllowance || 0n;
+
+      // Step 1: Check if approval is needed
+      if (currentAllowance < amountWei) {
+        notification.remove(loadingToast);
+        const approvalToast = notification.loading("Approving tokens...");
+
+        await approveToken({
+          functionName: "approve",
+          args: [stakingContractAddress, amountWei],
+        });
+
+        notification.remove(approvalToast);
+        notification.success("Tokens approved!", { duration: 2000 });
+
+        // Wait a bit for blockchain confirmation
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        await refetchAllowance();
+      }
+
+      // Step 2: Stake tokens
+      notification.remove(loadingToast);
+      const stakingToast = notification.loading("Staking tokens...");
+
       await stakeForGroup({
         functionName: "stakeForGroup",
-        args: [BigInt(stakeGroupId)],
-        value: BigInt(Math.floor(parseFloat(stakeAmount) * 1e18)),
+        args: [BigInt(stakeGroupId), amountWei],
       });
-    } catch (e) {
+
+      notification.remove(stakingToast);
+      notification.success("Successfully staked!", { duration: 2000 });
+
+      // Refetch balances
+      await refetchTokenBalance();
+      await refetchAllowance();
+      setStakeGroupId("");
+      setStakeAmount("0.01");
+    } catch (e: any) {
+      notification.remove(loadingToast);
       console.error("Error staking for group:", e);
+
+      // Better error messages
+      let errorMsg = "Failed to stake";
+      if (e?.message?.includes("InsufficientAllowance")) {
+        errorMsg = "Insufficient token allowance";
+      } else if (e?.message?.includes("MustBeGroupMember")) {
+        errorMsg = "You must be a group member to stake";
+      } else if (e?.message?.includes("InvalidAmount")) {
+        errorMsg = "Invalid stake amount";
+      }
+
+      notification.error(errorMsg);
     }
   };
 
@@ -193,12 +263,92 @@ const Home: NextPage = () => {
     }
   };
 
+  const handleMintTokens = async () => {
+    if (!connectedAddress) return;
+
+    try {
+      notification.info("Minting 100 SUT tokens...");
+      await mintTokens({
+        functionName: "mintTokens",
+        args: [connectedAddress, 100n],
+      });
+      notification.success("✅ Minted 100 SUT tokens!");
+      await refetchTokenBalance();
+    } catch (e: any) {
+      console.error("Error minting tokens:", e);
+      notification.error(e?.message || "Failed to mint tokens");
+    }
+  };
+
+  const handleNuclearReset = async () => {
+    const confirmed = window.confirm(
+      "🚨 NUCLEAR RESET\n\n" +
+        "This will REDEPLOY all contracts and WIPE ALL DATA:\n" +
+        "• All groups deleted\n" +
+        "• All stakes lost\n" +
+        "• All rounds cleared\n\n" +
+        "Are you ABSOLUTELY sure?"
+    );
+
+    if (!confirmed) return;
+
+    const loadingToast = notification.loading("🚨 Nuclear reset in progress... This may take 30-60 seconds");
+
+    try {
+      const response = await fetch("/api/nuke", {
+        method: "POST",
+      });
+
+      const data = await response.json();
+
+      notification.remove(loadingToast);
+
+      if (data.success) {
+        notification.success("✅ Nuclear reset complete! Contracts redeployed. Refresh the page.", {
+          duration: 2000,
+        });
+
+        // Reload the page after 2 seconds to pick up new contract addresses
+        setTimeout(() => {
+          window.location.reload();
+        }, 2000);
+      } else {
+        notification.error(`❌ Nuclear reset failed: ${data.message}`);
+        console.error("Reset error:", data);
+      }
+    } catch (e: any) {
+      notification.remove(loadingToast);
+      notification.error("Failed to execute nuclear reset");
+      console.error("Nuclear reset error:", e);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-6 p-8 max-w-7xl mx-auto">
       {/* Header */}
       <div className="text-center">
         <h1 className="text-4xl font-bold mb-2 text-black">ShowUp DevTest Console</h1>
         <p className="text-gray-500">Contract Testing Interface</p>
+      </div>
+
+      {/* Nuclear Reset Button - Danger Zone */}
+      <div className="bg-red-50 border-2 border-red-500 rounded-lg p-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-lg font-bold text-red-700 flex items-center gap-2">
+              ☢️ Danger Zone - Nuclear Reset
+            </h3>
+            <p className="text-sm text-red-600">
+              Redeploys all contracts. Wipes all groups, stakes, and rounds. Cannot be undone.
+            </p>
+          </div>
+          <button
+            onClick={handleNuclearReset}
+            className="bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-6 rounded-lg transition-colors duration-200 shadow-lg hover:shadow-xl"
+          >
+            🚨 NUCLEAR RESET
+          </button>
+        </div>
       </div>
 
       {/* Global Counters */}
@@ -299,9 +449,44 @@ const Home: NextPage = () => {
             </button>
           </div>
 
+          {/* Mint Tokens */}
+          <div className="bg-yellow-50 border-2 border-yellow-500 rounded-lg p-6">
+            <h2 className="text-2xl font-bold mb-4 text-yellow-900">💰 MINT TOKENS</h2>
+            <div className="mb-4 p-3 bg-white rounded-lg border border-yellow-300">
+              <div className="text-sm text-gray-600">Your SUT Balance:</div>
+              <div className="text-2xl font-bold text-yellow-900">
+                {tokenBalance ? tokenBalance.toString() : "0"} SUT
+              </div>
+            </div>
+            <button
+              onClick={handleMintTokens}
+              className="w-full bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-3 px-6 rounded-lg text-lg border-2 border-black shadow-lg"
+            >
+              🪙 MINT 100 SUT TOKENS
+            </button>
+            <p className="text-xs text-yellow-700 mt-2">
+              ⚠️ Mint tokens before staking! You need ShowUpToken (SUT) to participate.
+            </p>
+          </div>
+
           {/* Stake for Group */}
           <div className="bg-indigo-50 border-2 border-indigo-500 rounded-lg p-6">
             <h2 className="text-2xl font-bold mb-4 text-indigo-900">STAKE / TOP-UP</h2>
+
+            {/* Token Info */}
+            <div className="mb-4 p-3 bg-white rounded-lg border border-indigo-300 text-sm">
+              <div className="flex justify-between mb-1">
+                <span className="text-gray-600">Token Balance:</span>
+                <span className="font-bold text-indigo-900">{tokenBalance ? tokenBalance.toString() : "0"} SUT</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-600">Allowance:</span>
+                <span className="font-bold text-indigo-900">
+                  {tokenAllowance ? (Number(tokenAllowance) / 1e18).toFixed(4) : "0"} SUT
+                </span>
+              </div>
+            </div>
+
             <input
               type="number"
               placeholder="Group ID"
@@ -312,7 +497,7 @@ const Home: NextPage = () => {
             <input
               type="number"
               step="0.001"
-              placeholder="Amount in ETH (e.g., 0.01)"
+              placeholder="Amount in SUT (e.g., 0.01)"
               value={stakeAmount}
               onChange={e => setStakeAmount(e.target.value)}
               className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg mb-3 text-lg font-mono text-black"
@@ -323,6 +508,9 @@ const Home: NextPage = () => {
             >
               💰 STAKE FOR GROUP
             </button>
+            <p className="text-xs text-indigo-700 mt-2">
+              Will auto-approve if needed. Requires SUT tokens (mint above).
+            </p>
           </div>
 
           {/* Submit Post */}

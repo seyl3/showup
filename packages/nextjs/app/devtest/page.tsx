@@ -1,10 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { formatEther, parseEther } from "viem";
+import { CountdownTimer } from "~~/components/CountdownTimer";
 import { ParticipantSwitcher } from "~~/components/ParticipantSwitcher";
 import { Address } from "~~/components/scaffold-eth";
-import { useHardcodedWriteContract, useScaffoldReadContract } from "~~/hooks/scaffold-eth";
+import {
+  useDeployedContractInfo,
+  useHardcodedWriteContract,
+  useScaffoldReadContract,
+} from "~~/hooks/scaffold-eth";
 import { useHardcodedWallet } from "~~/hooks/useHardcodedWallet";
+import { notification } from "~~/utils/scaffold-eth";
 
 export default function DevTestPage() {
   const { address: connectedAddress } = useHardcodedWallet();
@@ -40,19 +47,19 @@ export default function DevTestPage() {
   });
 
   // Get specific group info
-  const { data: groupInfo } = useScaffoldReadContract({
+  const { data: groupInfo, refetch: refetchGroupInfo } = useScaffoldReadContract({
     contractName: "ShowUpStaking",
     functionName: "getGroup",
     args: [BigInt(groupIdInput || "0")],
   });
 
-  const { data: groupMembers } = useScaffoldReadContract({
+  const { data: groupMembers, refetch: refetchGroupMembers } = useScaffoldReadContract({
     contractName: "ShowUpStaking",
     functionName: "getGroupMembers",
     args: [BigInt(groupIdInput || "0")],
   });
 
-  const { data: userGroups } = useScaffoldReadContract({
+  const { data: userGroups, refetch: refetchUserGroups } = useScaffoldReadContract({
     contractName: "ShowUpStaking",
     functionName: "getUserGroups",
     args: [connectedAddress],
@@ -86,6 +93,29 @@ export default function DevTestPage() {
     args: [BigInt(groupIdInput || "0"), connectedAddress],
   });
 
+  // Get submission window for countdown timer
+  const { data: submissionWindow } = useScaffoldReadContract({
+    contractName: "ShowUpStaking",
+    functionName: "submissionWindow",
+  });
+
+  // Get ShowUpStaking contract address
+  const { data: stakingContractInfo } = useDeployedContractInfo("ShowUpStaking");
+  const stakingContractAddress = stakingContractInfo?.address;
+
+  // Token-related reads
+  const { data: tokenBalance, refetch: refetchTokenBalance } = useScaffoldReadContract({
+    contractName: "ShowUpToken",
+    functionName: "balanceOf",
+    args: [connectedAddress],
+  });
+
+  const { data: tokenAllowance, refetch: refetchAllowance } = useScaffoldReadContract({
+    contractName: "ShowUpToken",
+    functionName: "allowance",
+    args: [connectedAddress, stakingContractAddress],
+  });
+
   // Write functions using hardcoded accounts
   const { writeContractAsync: createGroup } = useHardcodedWriteContract({ contractName: "ShowUpStaking" });
   const { writeContractAsync: joinGroup } = useHardcodedWriteContract({ contractName: "ShowUpStaking" });
@@ -94,6 +124,24 @@ export default function DevTestPage() {
   const { writeContractAsync: submitPost } = useHardcodedWriteContract({ contractName: "ShowUpStaking" });
   const { writeContractAsync: triggerNotification } = useHardcodedWriteContract({ contractName: "ShowUpStaking" });
   const { writeContractAsync: resolveRound } = useHardcodedWriteContract({ contractName: "ShowUpStaking" });
+  const { writeContractAsync: approveToken } = useHardcodedWriteContract({ contractName: "ShowUpToken" });
+  const { writeContractAsync: mintTokens } = useHardcodedWriteContract({ contractName: "ShowUpToken" });
+
+  const handleMintTokens = async () => {
+    if (!connectedAddress) return;
+    try {
+      notification.info("Minting 100 tokens...");
+      await mintTokens({
+        functionName: "mintTokens",
+        args: [connectedAddress, 100n], // Mint 100 tokens
+      });
+      notification.success("Minted 100 SUT tokens!");
+      await refetchTokenBalance();
+    } catch (e: any) {
+      console.error("Error minting tokens:", e);
+      notification.error(e?.message || "Failed to mint tokens");
+    }
+  };
 
   const handleCreateGroup = async () => {
     if (!newGroupName) return;
@@ -129,21 +177,76 @@ export default function DevTestPage() {
         args: [BigInt(leaveGroupId)],
       });
       setLeaveGroupId("");
+
+      // Refetch data to update UI
+      await refetchUserGroups();
+      await refetchGroupInfo();
+      await refetchGroupMembers();
+
+      notification.success("Left group successfully!");
     } catch (e) {
       console.error("Error leaving group:", e);
+      notification.error("Failed to leave group");
     }
   };
 
   const handleStakeForGroup = async () => {
-    if (!stakeGroupId || !stakeAmount) return;
+    if (!stakeGroupId || !stakeAmount || !stakingContractAddress) return;
+
+    const loadingToast = notification.loading("Processing...");
+
     try {
+      const amountWei = parseEther(stakeAmount);
+      const currentAllowance = tokenAllowance || 0n;
+
+      // Step 1: Check if approval is needed
+      if (currentAllowance < amountWei) {
+        notification.remove(loadingToast);
+        const approvalToast = notification.loading("Approving tokens...");
+
+        await approveToken({
+          functionName: "approve",
+          args: [stakingContractAddress, amountWei],
+        });
+
+        notification.remove(approvalToast);
+        notification.success("Tokens approved!", { duration: 2000 });
+
+        // Wait a bit for blockchain confirmation
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        await refetchAllowance();
+      }
+
+      // Step 2: Stake tokens
+      notification.remove(loadingToast);
+      const stakingToast = notification.loading("Staking tokens...");
+
       await stakeForGroup({
         functionName: "stakeForGroup",
-        args: [BigInt(stakeGroupId)],
-        value: BigInt(Math.floor(parseFloat(stakeAmount) * 1e18)),
+        args: [BigInt(stakeGroupId), amountWei],
       });
-    } catch (e) {
+
+      notification.remove(stakingToast);
+      notification.success("Successfully staked!", { duration: 2000 });
+
+      // Refetch balances
+      await refetchTokenBalance();
+      await refetchAllowance();
+    } catch (e: any) {
+      notification.remove(loadingToast);
       console.error("Error staking for group:", e);
+
+      // Better error messages
+      let errorMsg = "Failed to stake";
+      if (e?.message?.includes("InsufficientAllowance")) {
+        errorMsg = "Token approval failed. Please try again.";
+      } else if (e?.message?.includes("InsufficientBalance")) {
+        errorMsg = "Not enough tokens. Mint more tokens first.";
+      } else if (e?.message) {
+        errorMsg = e.message;
+      }
+
+      notification.error(errorMsg, { duration: 2000 });
     }
   };
 
@@ -186,6 +289,48 @@ export default function DevTestPage() {
     }
   };
 
+  const handleNuclearReset = async () => {
+    if (!confirm("⚠️ NUCLEAR RESET: This will redeploy all contracts and wipe ALL data. Continue?")) {
+      return;
+    }
+
+    const nukeToast = notification.loading("🚨 NUCLEAR RESET: Redeploying contracts... (this may take 30-60s)");
+
+    try {
+      console.log("🚨 Calling /api/nuke...");
+
+      // Call the nuke API endpoint
+      const response = await fetch("/api/nuke", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+      });
+
+      console.log("📡 Response status:", response.status);
+
+      const data = await response.json();
+      console.log("📦 Response data:", data);
+
+      if (!data.success) {
+        console.error("❌ Nuke failed:", data);
+        throw new Error(data.error || data.message || "Unknown error");
+      }
+
+      notification.remove(nukeToast);
+      notification.success("☢️ Nuclear reset complete! Reloading page...", { duration: 2000 });
+
+      // Wait a moment then reload the page to get fresh contract data
+      setTimeout(() => {
+        window.location.reload();
+      }, 2000);
+    } catch (e: any) {
+      notification.remove(nukeToast);
+      console.error("❌ Nuclear reset exception:", e);
+      notification.error(`Reset failed: ${e?.message || "Check console for details"}`, { duration: 2000 });
+    }
+  };
+
   return (
     <div className="flex flex-col gap-6 p-8 max-w-7xl mx-auto">
       {/* Header */}
@@ -195,7 +340,7 @@ export default function DevTestPage() {
       </div>
 
       {/* Global Counters */}
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-5 gap-4">
         <div className="bg-blue-100 border-2 border-blue-300 rounded-lg p-4">
           <div className="text-xs font-semibold text-blue-600 uppercase">Total Groups</div>
           <div className="text-3xl font-bold text-blue-900">{totalGroups?.toString() || "0"}</div>
@@ -211,7 +356,13 @@ export default function DevTestPage() {
         <div className="bg-orange-100 border-2 border-orange-300 rounded-lg p-4">
           <div className="text-xs font-semibold text-orange-600 uppercase">Stake Amount</div>
           <div className="text-2xl font-bold text-orange-900">
-            {requiredStakeAmount ? (Number(requiredStakeAmount) / 1e18).toFixed(4) : "0"} ETH
+            {requiredStakeAmount ? formatEther(requiredStakeAmount) : "0"} SUT
+          </div>
+        </div>
+        <div className="bg-teal-100 border-2 border-teal-300 rounded-lg p-4">
+          <div className="text-xs font-semibold text-teal-600 uppercase">Your Token Balance</div>
+          <div className="text-2xl font-bold text-teal-900">
+            {tokenBalance ? formatEther(tokenBalance) : "0"} SUT
           </div>
         </div>
       </div>
@@ -292,6 +443,21 @@ export default function DevTestPage() {
             </button>
           </div>
 
+          {/* Mint Tokens */}
+          <div className="bg-teal-50 border-2 border-teal-500 rounded-lg p-6">
+            <h2 className="text-2xl font-bold mb-4 text-teal-900">MINT TOKENS (Testing)</h2>
+            <div className="text-sm text-teal-700 mb-3">
+              Current Balance: {tokenBalance ? formatEther(tokenBalance) : "0"} SUT
+            </div>
+            <button
+              onClick={handleMintTokens}
+              className="w-full bg-teal-500 hover:bg-teal-600 text-white font-bold py-3 px-6 rounded-lg text-lg border-2 border-black shadow-lg"
+            >
+              🪙 MINT 100 TOKENS
+            </button>
+            <div className="text-xs text-teal-800 mt-2">⚠️ Test network only - public mint function</div>
+          </div>
+
           {/* Stake for Group */}
           <div className="bg-indigo-50 border-2 border-indigo-500 rounded-lg p-6">
             <h2 className="text-2xl font-bold mb-4 text-indigo-900">STAKE / TOP-UP</h2>
@@ -305,11 +471,17 @@ export default function DevTestPage() {
             <input
               type="number"
               step="0.001"
-              placeholder="Amount in ETH (e.g., 0.01)"
+              placeholder="Amount in Tokens (e.g., 0.01)"
               value={stakeAmount}
               onChange={e => setStakeAmount(e.target.value)}
               className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg mb-3 text-lg font-mono text-black"
             />
+            <div className="text-sm text-indigo-700 mb-3">
+              Balance: {tokenBalance ? formatEther(tokenBalance) : "0"} SUT
+              {tokenAllowance && tokenAllowance > 0n && (
+                <span className="ml-2">| Approved: {formatEther(tokenAllowance)} SUT</span>
+              )}
+            </div>
             <button
               onClick={handleStakeForGroup}
               className="w-full bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-3 px-6 rounded-lg text-lg border-2 border-black shadow-lg"
@@ -366,8 +538,16 @@ export default function DevTestPage() {
               >
                 ⚖️ RESOLVE ROUND
               </button>
+              <button
+                onClick={handleNuclearReset}
+                className="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-6 rounded-lg text-lg border-2 border-black shadow-lg animate-pulse"
+              >
+                ☢️ NUCLEAR RESET
+              </button>
             </div>
-            <div className="text-xs text-orange-800 mt-2">⚠️ Owner-only functions</div>
+            <div className="text-xs text-red-700 mt-2 font-bold">
+              ⚠️ Top 2 are owner-only | Nuclear Reset wipes ALL data
+            </div>
           </div>
         </div>
 
@@ -471,7 +651,7 @@ export default function DevTestPage() {
                     <div>
                       <div className="font-bold text-pink-600">Round Active</div>
                       <div className="text-xl">
-                        {groupRoundInfo[1] ? (
+                        {groupRoundInfo[2] ? (
                           <span className="text-green-600 font-bold">✓ ACTIVE</span>
                         ) : (
                           <span className="text-gray-600 font-bold">○ INACTIVE</span>
@@ -480,17 +660,17 @@ export default function DevTestPage() {
                     </div>
                     <div>
                       <div className="font-bold text-pink-600">Participants</div>
-                      <div className="text-2xl font-mono font-bold text-black">{groupRoundInfo[2]?.toString()}</div>
+                      <div className="text-2xl font-mono font-bold text-black">{groupRoundInfo[4]?.toString()}</div>
                     </div>
                     <div>
                       <div className="font-bold text-pink-600">Submissions</div>
-                      <div className="text-2xl font-mono font-bold text-black">{groupRoundInfo[3]?.toString()}</div>
+                      <div className="text-2xl font-mono font-bold text-black">{groupRoundInfo[5]?.toString()}</div>
                     </div>
-                    {groupRoundInfo[4] && groupRoundInfo[4] > 0n && (
+                    {groupRoundInfo[1] && groupRoundInfo[1] > 0n && submissionWindow && (
                       <div className="col-span-2">
                         <div className="font-bold text-pink-600">Deadline</div>
                         <div className="text-sm font-mono text-black">
-                          {new Date(Number(groupRoundInfo[4]) * 1000).toLocaleString()}
+                          {new Date((Number(groupRoundInfo[1]) + Number(submissionWindow)) * 1000).toLocaleString()}
                         </div>
                       </div>
                     )}
@@ -511,6 +691,17 @@ export default function DevTestPage() {
                       </div>
                     </div>
                   )}
+                </div>
+              )}
+
+              {/* Countdown Timer */}
+              {groupRoundInfo && submissionWindow && groupRoundInfo[1] && (
+                <div className="mt-4">
+                  <CountdownTimer
+                    notificationTime={groupRoundInfo[1]}
+                    submissionWindow={submissionWindow}
+                    isActive={groupRoundInfo[2] || false}
+                  />
                 </div>
               )}
 
