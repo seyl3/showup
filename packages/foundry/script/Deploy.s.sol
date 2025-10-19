@@ -4,6 +4,7 @@ pragma solidity ^0.8.19;
 import "./DeployHelpers.s.sol";
 import "../contracts/ShowUpStaking.sol";
 import "../contracts/PlaintextStaking.sol";
+import "../contracts/ShowUpToken.sol";
 
 /**
  * @notice Default deploy script for ShowUpStaking contract
@@ -26,14 +27,20 @@ contract Deploy is ScaffoldETHDeploy {
      *      - Export contract addresses & ABIs to `nextjs` packages
      */
     function run() external ScaffoldEthDeployerRunner {
-        // Deploy PlaintextStaking module first
+        // Deploy ShowUpToken (test token with public mint)
+        ShowUpToken stakingToken = new ShowUpToken();
+        console.log("ShowUpToken deployed at:", address(stakingToken));
+        console.log("Initial supply minted to deployer:", stakingToken.balanceOf(deployer));
+
+        // Deploy PlaintextStaking module
         PlaintextStaking stakingModule = new PlaintextStaking();
         console.log("PlaintextStaking module deployed at:", address(stakingModule));
 
-        // Deploy ShowUpStaking with staking module
-        ShowUpStaking showUpStaking = new ShowUpStaking(deployer, address(stakingModule));
+        // Deploy ShowUpStaking with staking module and token
+        ShowUpStaking showUpStaking = new ShowUpStaking(deployer, address(stakingModule), address(stakingToken));
         console.log("ShowUpStaking deployed at:", address(showUpStaking));
         console.log("Owner:", deployer);
+        console.log("Staking Token:", address(stakingToken));
         console.log("Stake Amount:", showUpStaking.stakeAmount());
         console.log("Slashing Fraction:", showUpStaking.slashingFraction(), "%");
         console.log("Submission Window:", showUpStaking.submissionWindow(), "seconds");

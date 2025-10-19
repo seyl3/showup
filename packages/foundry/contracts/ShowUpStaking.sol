@@ -3,12 +3,14 @@ pragma solidity >=0.8.0 <0.9.0;
 
 import "forge-std/console.sol";
 import "./IStakingOperations.sol";
+import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
 /**
  * @title ShowUpStaking
  * @notice Staking and slashing contract for ShowUp social app
  * @dev Users stake tokens, and those who don't post on time get slashed
  *      Now uses modular staking operations (can swap between plaintext and FHE)
+ *      Uses ERC20 tokens instead of ETH for staking
  */
 contract ShowUpStaking {
     // ========== CUSTOM ERRORS ==========
@@ -22,9 +24,10 @@ contract ShowUpStaking {
     error NoActiveRound();
     error SubmissionWindowClosed();
     error MustBeGroupMember();
-    error MustSendETH();
+    error InvalidAmount();
     error CannotWithdrawDuringRound();
     error TransferFailed();
+    error TokenTransferFailed();
     error GroupNameEmpty();
     error GroupNameTooLong();
     error AlreadyMember();
@@ -44,6 +47,9 @@ contract ShowUpStaking {
 
     // Staking module (can be plaintext or FHE-based)
     IStakingOperations public stakingModule;
+
+    // ERC20 token used for staking
+    IERC20 public immutable stakingToken;
 
     // Staking parameters
     uint256 public stakeAmount = 0.01 ether;           // Fixed stake amount (s)
@@ -151,11 +157,13 @@ contract ShowUpStaking {
 
     // ========== CONSTRUCTOR ==========
 
-    constructor(address _owner, address _stakingModule) {
+    constructor(address _owner, address _stakingModule, address _stakingToken) {
         owner = _owner;
         stakingModule = IStakingOperations(_stakingModule);
+        stakingToken = IERC20(_stakingToken);
         console.log("ShowUpStaking deployed by:", _owner);
         console.log("Using staking module:", _stakingModule);
+        console.log("Using staking token:", _stakingToken);
     }
 
     // ========== STAKING FUNCTIONS ==========
@@ -163,31 +171,37 @@ contract ShowUpStaking {
     /**
      * @notice Stake or top up stake for a specific group to participate in ShowUp rounds
      * @param groupId The group to stake for
-     * @dev Users can stake initially or top up if their balance is low. Stake persists across rounds.
+     * @param amount Amount of tokens to stake
+     * @dev Users must approve this contract to spend their tokens before calling this function.
+     *      Users can stake initially or top up if their balance is low. Stake persists across rounds.
      */
-    function stakeForGroup(uint256 groupId) external payable {
+    function stakeForGroup(uint256 groupId, uint256 amount) external {
         if (groupId == 0 || groupId > groupCounter) revert InvalidGroupId();
         if (!isGroupMember[groupId][msg.sender]) revert MustBeGroupMember();
-        if (msg.value == 0) revert MustSendETH();
+        if (amount == 0) revert InvalidAmount();
 
         GroupStake storage userStake = groupStakes[groupId][msg.sender];
 
+        // Transfer tokens from user to this contract
+        bool success = stakingToken.transferFrom(msg.sender, address(this), amount);
+        if (!success) revert TokenTransferFailed();
+
         // Update local tracking
-        uint256 newAmount = userStake.amount + msg.value;
+        uint256 newAmount = userStake.amount + amount;
         userStake.amount = newAmount;
         userStake.isActive = true;
 
         // Update staking module
         if (stakingModule.stakeExists(groupId, msg.sender)) {
-            stakingModule.addToStake(groupId, msg.sender, msg.value);
+            stakingModule.addToStake(groupId, msg.sender, amount);
         } else {
             stakingModule.setStake(groupId, msg.sender, newAmount);
         }
 
-        emit StakeDeposited(groupId, msg.sender, msg.value);
+        emit StakeDeposited(groupId, msg.sender, amount);
         console.log("User staked for group:", groupId);
         console.log("User:", msg.sender);
-        console.log("Amount:", msg.value);
+        console.log("Amount:", amount);
         console.log("New total stake:", userStake.amount);
     }
 
@@ -207,8 +221,9 @@ contract ShowUpStaking {
         // Update staking module
         stakingModule.removeStake(groupId, msg.sender);
 
-        (bool success, ) = msg.sender.call{value: amount}("");
-        if (!success) revert TransferFailed();
+        // Transfer tokens back to user
+        bool success = stakingToken.transfer(msg.sender, amount);
+        if (!success) revert TokenTransferFailed();
 
         emit StakeWithdrawn(groupId, msg.sender, amount);
     }

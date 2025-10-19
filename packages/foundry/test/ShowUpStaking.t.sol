@@ -4,10 +4,12 @@ pragma solidity ^0.8.13;
 import "forge-std/Test.sol";
 import "../contracts/ShowUpStaking.sol";
 import "../contracts/PlaintextStaking.sol";
+import "../contracts/ShowUpToken.sol";
 
 contract ShowUpStakingTest is Test {
     ShowUpStaking public stakingContract;
     PlaintextStaking public stakingModule;
+    ShowUpToken public stakingToken;
 
     // Test users
     address public owner;
@@ -47,19 +49,33 @@ contract ShowUpStakingTest is Test {
         eve = makeAddr("eve");
         frank = makeAddr("frank");
 
-        // Deploy PlaintextStaking module first
+        // Deploy ShowUpToken (test token)
+        stakingToken = new ShowUpToken();
+
+        // Deploy PlaintextStaking module
         stakingModule = new PlaintextStaking();
 
-        // Deploy contract with staking module
-        stakingContract = new ShowUpStaking(owner, address(stakingModule));
+        // Deploy contract with staking module and token
+        stakingContract = new ShowUpStaking(owner, address(stakingModule), address(stakingToken));
 
-        // Give everyone some ETH for testing
-        vm.deal(alice, 100 ether);
-        vm.deal(bob, 100 ether);
-        vm.deal(charlie, 100 ether);
-        vm.deal(david, 100 ether);
-        vm.deal(eve, 100 ether);
-        vm.deal(frank, 100 ether);
+        // Give everyone some tokens for testing (1000 tokens each)
+        stakingToken.mintTokens(alice, 1000);
+        stakingToken.mintTokens(bob, 1000);
+        stakingToken.mintTokens(charlie, 1000);
+        stakingToken.mintTokens(david, 1000);
+        stakingToken.mintTokens(eve, 1000);
+        stakingToken.mintTokens(frank, 1000);
+    }
+
+    // ========== HELPER FUNCTIONS ==========
+
+    /// @notice Helper to approve and stake tokens for a user
+    /// @dev Uses vm.startPrank/stopPrank to handle the full flow
+    function _stakeForGroup(address user, uint256 groupId, uint256 amount) internal {
+        vm.startPrank(user);
+        stakingToken.approve(address(stakingContract), amount);
+        stakingContract.stakeForGroup(groupId, amount);
+        vm.stopPrank();
     }
 
     // ========== GROUP CREATION TESTS ==========
@@ -244,10 +260,12 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
-        vm.prank(alice);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
         vm.expectEmit(true, true, false, true);
         emit StakeDeposited(groupId, alice, STAKE_AMOUNT);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         (uint256 amount, bool isActive) = stakingContract.getGroupStake(groupId, alice);
         assertEq(amount, STAKE_AMOUNT);
@@ -260,13 +278,13 @@ contract ShowUpStakingTest is Test {
 
         vm.prank(bob);
         vm.expectRevert(abi.encodeWithSignature("MustBeGroupMember()"));
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
     }
 
     function testStakeInvalidGroup() public {
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSignature("InvalidGroupId()"));
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(999);
+        stakingContract.stakeForGroup(999, STAKE_AMOUNT);
     }
 
     function testStakeWithZeroAmount() public {
@@ -274,8 +292,8 @@ contract ShowUpStakingTest is Test {
         uint256 groupId = stakingContract.createGroup("Test Group");
 
         vm.prank(alice);
-        vm.expectRevert(abi.encodeWithSignature("MustSendETH()"));
-        stakingContract.stakeForGroup{value: 0}(groupId);
+        vm.expectRevert(abi.encodeWithSignature("InvalidAmount()"));
+        stakingContract.stakeForGroup(groupId, 0);
     }
 
     function testCumulativeStaking() public {
@@ -283,22 +301,28 @@ contract ShowUpStakingTest is Test {
         uint256 groupId = stakingContract.createGroup("Test Group");
 
         // First stake
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         (uint256 amount1,) = stakingContract.getGroupStake(groupId, alice);
         assertEq(amount1, STAKE_AMOUNT);
 
         // Top up stake
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: 0.005 ether}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), 0.005 ether);
+        stakingContract.stakeForGroup(groupId, 0.005 ether);
+        vm.stopPrank();
 
         (uint256 amount2,) = stakingContract.getGroupStake(groupId, alice);
         assertEq(amount2, STAKE_AMOUNT + 0.005 ether);
 
         // Another top up
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: 0.003 ether}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), 0.003 ether);
+        stakingContract.stakeForGroup(groupId, 0.003 ether);
+        vm.stopPrank();
 
         (uint256 amount3,) = stakingContract.getGroupStake(groupId, alice);
         assertEq(amount3, STAKE_AMOUNT + 0.008 ether);
@@ -315,8 +339,10 @@ contract ShowUpStakingTest is Test {
         assertEq(deficit1, STAKE_AMOUNT);
 
         // Stake full amount
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         (bool needsTopUp2, uint256 currentStake2, uint256 deficit2) = stakingContract.needsStakeTopUp(groupId, alice);
         assertFalse(needsTopUp2);
@@ -324,8 +350,10 @@ contract ShowUpStakingTest is Test {
         assertEq(deficit2, 0);
 
         // Stake more than required
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: 0.005 ether}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), 0.005 ether);
+        stakingContract.stakeForGroup(groupId, 0.005 ether);
+        vm.stopPrank();
 
         (bool needsTopUp3, uint256 currentStake3, uint256 deficit3) = stakingContract.needsStakeTopUp(groupId, alice);
         assertFalse(needsTopUp3);
@@ -337,17 +365,19 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
-        uint256 balanceBefore = alice.balance;
+        uint256 balanceBefore = stakingToken.balanceOf(alice);
 
         vm.prank(alice);
         vm.expectEmit(true, true, false, true);
         emit StakeWithdrawn(groupId, alice, STAKE_AMOUNT);
         stakingContract.withdrawGroupStake(groupId);
 
-        uint256 balanceAfter = alice.balance;
+        uint256 balanceAfter = stakingToken.balanceOf(alice);
         assertEq(balanceAfter - balanceBefore, STAKE_AMOUNT);
 
         (uint256 amount, bool isActive) = stakingContract.getGroupStake(groupId, alice);
@@ -368,8 +398,10 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         // Trigger notification
         vm.prank(alice);
@@ -386,8 +418,10 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         vm.prank(alice);
         vm.expectEmit(true, true, false, true);
@@ -445,8 +479,10 @@ contract ShowUpStakingTest is Test {
         stakingContract.joinGroup(groupId);
 
         // Alice stakes
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         // Bob doesn't stake
 
@@ -472,8 +508,10 @@ contract ShowUpStakingTest is Test {
         stakingContract.joinGroup(groupId);
 
         // Bob stakes insufficient amount
-        vm.prank(bob);
-        stakingContract.stakeForGroup{value: 0.005 ether}(groupId);
+        vm.startPrank(bob);
+        stakingToken.approve(address(stakingContract), 0.005 ether);
+        stakingContract.stakeForGroup(groupId, 0.005 ether);
+        vm.stopPrank();
 
         vm.prank(alice);
         vm.expectEmit(true, true, true, false);
@@ -489,8 +527,10 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         // Round 1
         vm.prank(alice);
@@ -522,8 +562,10 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
@@ -564,8 +606,10 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: 0.005 ether}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), 0.005 ether);
+        stakingContract.stakeForGroup(groupId, 0.005 ether);
+        vm.stopPrank();
 
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
@@ -581,8 +625,10 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         bytes32 contentHash = keccak256("alice's post");
 
@@ -595,8 +641,10 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
@@ -615,8 +663,10 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
@@ -635,8 +685,10 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
@@ -652,8 +704,10 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
@@ -678,11 +732,15 @@ contract ShowUpStakingTest is Test {
         vm.prank(bob);
         stakingContract.joinGroup(groupId);
 
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
-        vm.prank(bob);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(bob);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
@@ -715,14 +773,20 @@ contract ShowUpStakingTest is Test {
         stakingContract.joinGroup(groupId);
 
         // All stake
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
-        vm.prank(bob);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(bob);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
-        vm.prank(charlie);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(charlie);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
@@ -756,8 +820,10 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         // Round 1 - Alice doesn't submit
         vm.prank(alice);
@@ -804,8 +870,10 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         // To reach auto-deactivation threshold (< 0.0001 ETH = 1% of 0.01 ETH),
         // we need very high slashing. Change to 99.5% slashing to ensure we go BELOW threshold
@@ -833,8 +901,10 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         // Get slashed
         vm.prank(alice);
@@ -848,8 +918,10 @@ contract ShowUpStakingTest is Test {
         assertEq(afterSlashing, STAKE_AMOUNT - slashedAmount);
 
         // Top up to get back to minimum
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: slashedAmount}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), slashedAmount);
+        stakingContract.stakeForGroup(groupId, slashedAmount);
+        vm.stopPrank();
 
         (uint256 afterTopUp,) = stakingContract.getGroupStake(groupId, alice);
         assertEq(afterTopUp, STAKE_AMOUNT);
@@ -859,8 +931,10 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
@@ -884,8 +958,10 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
@@ -901,8 +977,10 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
@@ -934,8 +1012,10 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: 0.005 ether}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), 0.005 ether);
+        stakingContract.stakeForGroup(groupId, 0.005 ether);
+        vm.stopPrank();
 
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
@@ -948,8 +1028,10 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
@@ -964,8 +1046,10 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
@@ -993,8 +1077,10 @@ contract ShowUpStakingTest is Test {
         vm.prank(bob);
         stakingContract.joinGroup(groupId);
 
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
@@ -1022,8 +1108,10 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         vm.prank(alice);
         stakingContract.triggerNotification(groupId);
@@ -1097,17 +1185,25 @@ contract ShowUpStakingTest is Test {
         stakingContract.joinGroup(groupId);
 
         // All stake
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
-        vm.prank(bob);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(bob);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
-        vm.prank(charlie);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(charlie);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
-        vm.prank(david);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(david);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         // Trigger notification
         vm.prank(alice);
@@ -1147,8 +1243,10 @@ contract ShowUpStakingTest is Test {
         vm.prank(alice);
         uint256 groupId = stakingContract.createGroup("Test Group");
 
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         // Round 1 - Alice gets slashed
         vm.prank(alice);
@@ -1162,8 +1260,10 @@ contract ShowUpStakingTest is Test {
         assertEq(stakeAfterSlash, STAKE_AMOUNT - slashedAmount);
 
         // Alice tops up
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: slashedAmount}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), slashedAmount);
+        stakingContract.stakeForGroup(groupId, slashedAmount);
+        vm.stopPrank();
         (uint256 stakeAfterTopUp,) = stakingContract.getGroupStake(groupId, alice);
         console.log("Stake after top-up:", stakeAfterTopUp);
         assertEq(stakeAfterTopUp, STAKE_AMOUNT);
@@ -1196,11 +1296,15 @@ contract ShowUpStakingTest is Test {
         vm.prank(bob);
         stakingContract.joinGroup(groupId);
 
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
-        vm.prank(bob);
-        stakingContract.stakeForGroup{value: STAKE_AMOUNT}(groupId);
+        vm.startPrank(bob);
+        stakingToken.approve(address(stakingContract), STAKE_AMOUNT);
+        stakingContract.stakeForGroup(groupId, STAKE_AMOUNT);
+        vm.stopPrank();
 
         // Round 1: Alice submits, Bob doesn't
         vm.prank(alice);
@@ -1219,8 +1323,10 @@ contract ShowUpStakingTest is Test {
         console.log("made it past round 1");
 
         // Round 2: Bob needs to top up first (was slashed to 0.007, needs 0.01 to participate)
-        vm.prank(bob);
-        stakingContract.stakeForGroup{value: 0.003 ether}(groupId); // Top up back to 0.01
+        vm.startPrank(bob);
+        stakingToken.approve(address(stakingContract), 0.003 ether);
+        stakingContract.stakeForGroup(groupId, 0.003 ether);
+        vm.stopPrank(); // Top up back to 0.01
 
         (uint256 bobStakeAfterTopUp,) = stakingContract.getGroupStake(groupId, bob);
         assertEq(bobStakeAfterTopUp, STAKE_AMOUNT); // Back to 0.01
@@ -1243,8 +1349,10 @@ contract ShowUpStakingTest is Test {
 
         // Round 3: Alice also needs to top up (she now has aliceStake2 which is < 0.01)
         uint256 aliceDeficit = STAKE_AMOUNT - aliceStake2;
-        vm.prank(alice);
-        stakingContract.stakeForGroup{value: aliceDeficit}(groupId);
+        vm.startPrank(alice);
+        stakingToken.approve(address(stakingContract), aliceDeficit);
+        stakingContract.stakeForGroup(groupId, aliceDeficit);
+        vm.stopPrank();
 
         // Verify Alice topped up to STAKE_AMOUNT
         (uint256 aliceStakeAfterTopUp,) = stakingContract.getGroupStake(groupId, alice);
