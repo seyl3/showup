@@ -121,11 +121,12 @@ export function useShowUpGroup(groupId: bigint | undefined) {
   };
 }
 
-export function useShowUpUserData(address?: `0x${string}`) {
-  const { data: userGroups } = useShowUpRead("getUserGroups", address ? [address] : undefined);
+export function useShowUpUserData(address?: `0x${string}`, options?: { watch?: boolean }) {
+  const { data: userGroups, refetch } = useShowUpRead("getUserGroups", address ? [address] : undefined, options);
 
   return {
     userGroups,
+    refetchUserGroups: refetch,
   };
 }
 

@@ -3,12 +3,14 @@
  * Adapted for Farcaster Mini App
  */
 
-// Contract address - Update this after deployment
-export const SHOWUP_CONTRACT_ADDRESS = "0xe1da8919f262ee86f9be05059c9280142cf23f48" as const;
+// Contract address - Deployed on Base Mainnet
+export const SHOWUP_CONTRACT_ADDRESS = "0x7FA9385bE102ac3EAc297483Dd6233D62b3e1496" as const;
 
+// Chain configuration
 // For local development (chain ID 31337 - Anvil/Hardhat)
-// For production, use Base Sepolia (84532) or Base Mainnet (8453)
-export const SUPPORTED_CHAIN_ID = 31337;
+// For Base Sepolia testnet: 84532
+// For Base Mainnet: 8453
+export const SUPPORTED_CHAIN_ID = 8453; // Base Mainnet
 
 export const SHOWUP_ABI = [
   {
@@ -55,6 +57,7 @@ export const SHOWUP_ABI = [
       { name: "creator", type: "address", internalType: "address" },
       { name: "memberCount", type: "uint256", internalType: "uint256" },
       { name: "createdAt", type: "uint256", internalType: "uint256" },
+      { name: "requiredStake", type: "uint256", internalType: "uint256" },
     ],
     stateMutability: "view",
   },
@@ -151,11 +154,25 @@ export const SHOWUP_ABI = [
     outputs: [{ name: "", type: "uint256", internalType: "uint256" }],
     stateMutability: "view",
   },
+  {
+    type: "function",
+    name: "areAllMembersStaked",
+    inputs: [{ name: "groupId", type: "uint256", internalType: "uint256" }],
+    outputs: [
+      { name: "allStaked", type: "bool", internalType: "bool" },
+      { name: "stakedCount", type: "uint256", internalType: "uint256" },
+      { name: "totalMembers", type: "uint256", internalType: "uint256" },
+    ],
+    stateMutability: "view",
+  },
   // Write functions
   {
     type: "function",
     name: "createGroup",
-    inputs: [{ name: "name", type: "string", internalType: "string" }],
+    inputs: [
+      { name: "name", type: "string", internalType: "string" },
+      { name: "requiredStake", type: "uint256", internalType: "uint256" },
+    ],
     outputs: [{ name: "", type: "uint256", internalType: "uint256" }],
     stateMutability: "nonpayable",
   },

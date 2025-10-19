@@ -30,7 +30,7 @@ export const minikitConfig = {
     tagline: "Stay authentic, get rewarded",
     ogTitle: "ShowUp - Social App",
     ogDescription: "Post authentically with stake-based incentives",
-    ogImageUrl: `${ROOT_URL}/blue-hero.png`,
+    ogImageUrl: `${ROOT_URL}/showup-hero.png`,
   },
 } as const;
 

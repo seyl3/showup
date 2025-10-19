@@ -70,6 +70,7 @@ contract ShowUpStaking {
         address[] members;
         uint256 createdAt;
         uint256 memberCount;
+        uint256 requiredStake;  // Custom stake amount for this group
     }
 
     uint256 public groupCounter;
@@ -152,7 +153,7 @@ contract ShowUpStaking {
 
     modifier hasGroupStake(uint256 groupId) {
         if (!groupStakes[groupId][msg.sender].isActive) revert NoActiveStake();
-        if (groupStakes[groupId][msg.sender].amount < stakeAmount) revert InsufficientStake();
+        if (groupStakes[groupId][msg.sender].amount < groups[groupId].requiredStake) revert InsufficientStake();
         _;
     }
 
@@ -219,11 +220,13 @@ contract ShowUpStaking {
     /**
      * @notice Create a new group
      * @param name The name of the group
+     * @param requiredStake The amount each member must stake (in wei)
      * @return groupId The ID of the newly created group
      */
-    function createGroup(string memory name) external returns (uint256) {
+    function createGroup(string memory name, uint256 requiredStake) external returns (uint256) {
         if (bytes(name).length == 0) revert GroupNameEmpty();
         if (bytes(name).length > 50) revert GroupNameTooLong();
+        if (requiredStake == 0) revert MustSendETH();
 
         groupCounter++;
         uint256 newGroupId = groupCounter;
@@ -234,6 +237,7 @@ contract ShowUpStaking {
         newGroup.creator = msg.sender;
         newGroup.createdAt = block.timestamp;
         newGroup.memberCount = 1;
+        newGroup.requiredStake = requiredStake;
 
         // Creator automatically joins the group
         newGroup.members.push(msg.sender);
@@ -243,6 +247,7 @@ contract ShowUpStaking {
         emit GroupCreated(newGroupId, name, msg.sender, block.timestamp);
         console.log("Group created:", newGroupId);
         console.log("Creator:", msg.sender);
+        console.log("Required stake:", requiredStake);
 
         return newGroupId;
     }
@@ -350,6 +355,16 @@ contract ShowUpStaking {
         if (groupId == 0 || groupId > groupCounter) revert InvalidGroupId();
         if (activeGroupRounds[groupId].isActive) revert RoundAlreadyActive();
 
+        // NEW: Check that ALL members have staked before starting round
+        address[] memory members = groups[groupId].members;
+        uint256 requiredStake = groups[groupId].requiredStake;
+        for (uint256 i = 0; i < members.length; i++) {
+            GroupStake memory stake = groupStakes[groupId][members[i]];
+            if (!stake.isActive || stake.amount < requiredStake) {
+                revert InsufficientStake();
+            }
+        }
+
         uint256 lastTrigger = lastTriggerBlock[groupId];
 
         // First trigger ever for this group - allow anytime
@@ -385,8 +400,7 @@ contract ShowUpStaking {
         delete round.participants;
         delete round.submitters;
 
-        // Process all group members
-        address[] memory members = groups[groupId].members;
+        // Process all group members (reusing members and requiredStake from above)
         for (uint256 i = 0; i < members.length; i++) {
             address member = members[i];
             GroupStake memory stake = groupStakes[groupId][member];
@@ -395,14 +409,14 @@ contract ShowUpStaking {
             round.notifiedMembers.push(member);
 
             // Check if member has sufficient stake to participate
-            if (stake.isActive && stake.amount >= stakeAmount) {
+            if (stake.isActive && stake.amount >= requiredStake) {
                 // User can participate - add to participants
                 round.participants.push(member);
                 emit UserNotifiedCanParticipate(groupId, newRound, member);
             } else {
                 // User cannot participate - needs to top up
                 uint256 currentStake = stake.amount;
-                uint256 deficit = currentStake < stakeAmount ? stakeAmount - currentStake : stakeAmount;
+                uint256 deficit = currentStake < requiredStake ? requiredStake - currentStake : requiredStake;
                 emit UserNotifiedInsufficientStake(groupId, newRound, member, currentStake, deficit);
             }
         }
@@ -445,7 +459,7 @@ contract ShowUpStaking {
                 totalSlashed += slashAmount;
 
                 // If stake falls below minimum threshold (1% of required stake), auto-deactivate
-                if (userStake.amount < (stakeAmount / 100)) {
+                if (userStake.amount < (groups[groupId].requiredStake / 100)) {
                     userStake.isActive = false;
                     console.log("Stake auto-deactivated (too low):", participant);
                 }
@@ -647,7 +661,8 @@ contract ShowUpStaking {
         string memory name,
         address creator,
         uint256 memberCount,
-        uint256 createdAt
+        uint256 createdAt,
+        uint256 requiredStake
     ) {
         if (groupId == 0 || groupId > groupCounter) revert InvalidGroupId();
         if (groups[groupId].memberCount == 0) revert GroupDoesNotExist();
@@ -657,7 +672,8 @@ contract ShowUpStaking {
             group.name,
             group.creator,
             group.memberCount,
-            group.createdAt
+            group.createdAt,
+            group.requiredStake
         );
     }
 
@@ -695,6 +711,36 @@ contract ShowUpStaking {
     }
 
     /**
+     * @notice Check if all members of a group have staked the required amount
+     * @param groupId The group to check
+     * @return allStaked True if all members have staked
+     * @return stakedCount Number of members who have staked
+     * @return totalMembers Total number of members in the group
+     */
+    function areAllMembersStaked(uint256 groupId) external view returns (
+        bool allStaked,
+        uint256 stakedCount,
+        uint256 totalMembers
+    ) {
+        if (groupId == 0 || groupId > groupCounter) revert InvalidGroupId();
+
+        address[] memory members = groups[groupId].members;
+        uint256 requiredStake = groups[groupId].requiredStake;
+        totalMembers = members.length;
+        stakedCount = 0;
+
+        for (uint256 i = 0; i < members.length; i++) {
+            GroupStake memory stake = groupStakes[groupId][members[i]];
+            if (stake.isActive && stake.amount >= requiredStake) {
+                stakedCount++;
+            }
+        }
+
+        allStaked = (stakedCount == totalMembers);
+        return (allStaked, stakedCount, totalMembers);
+    }
+
+    /**
      * @notice Check if a user needs to top up their stake for a group
      * @param groupId The group to check
      * @param user The user to check
@@ -708,11 +754,12 @@ contract ShowUpStaking {
         uint256 deficit
     ) {
         GroupStake memory stake = groupStakes[groupId][user];
+        uint256 requiredStake = groups[groupId].requiredStake;
         currentStake = stake.amount;
 
-        if (!stake.isActive || currentStake < stakeAmount) {
+        if (!stake.isActive || currentStake < requiredStake) {
             needsTopUp = true;
-            deficit = currentStake < stakeAmount ? stakeAmount - currentStake : stakeAmount;
+            deficit = currentStake < requiredStake ? requiredStake - currentStake : requiredStake;
         } else {
             needsTopUp = false;
             deficit = 0;
@@ -750,8 +797,9 @@ contract ShowUpStaking {
 
         // Check if user has sufficient stake
         GroupStake memory stake = groupStakes[groupId][user];
-        if (!stake.isActive || stake.amount < stakeAmount) {
-            uint256 deficit = stake.amount < stakeAmount ? stakeAmount - stake.amount : stakeAmount;
+        uint256 requiredStake = groups[groupId].requiredStake;
+        if (!stake.isActive || stake.amount < requiredStake) {
+            uint256 deficit = stake.amount < requiredStake ? requiredStake - stake.amount : requiredStake;
             return (false, string(abi.encodePacked("Insufficient stake. Need to top up ", _uintToString(deficit), " wei")));
         }
 
@@ -782,8 +830,9 @@ contract ShowUpStaking {
 
         // Check if user has sufficient stake to be a participant
         GroupStake memory stake = groupStakes[groupId][user];
-        if (!stake.isActive || stake.amount < stakeAmount) {
-            uint256 deficit = stake.amount < stakeAmount ? stakeAmount - stake.amount : stakeAmount;
+        uint256 requiredStake = groups[groupId].requiredStake;
+        if (!stake.isActive || stake.amount < requiredStake) {
+            uint256 deficit = stake.amount < requiredStake ? requiredStake - stake.amount : requiredStake;
             return (false, string(abi.encodePacked("Cannot view posts. Need to stake ", _uintToString(deficit), " wei to participate")));
         }
 
