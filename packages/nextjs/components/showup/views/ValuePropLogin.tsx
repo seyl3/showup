@@ -9,10 +9,7 @@ interface ValuePropLoginProps {
 
 export const ValuePropLogin: React.FC<ValuePropLoginProps> = ({ onLogin }) => {
   return (
-    <div
-      className="min-h-screen flex flex-col items-center justify-center px-4 py-12 animate-fade-in"
-      style={{ background: "hsl(var(--background))" }}
-    >
+    <div className="min-h-screen flex flex-col items-center justify-center px-4 py-12 animate-fade-in">
       {/* Center content with more spacing */}
       <div className="flex-1 flex items-center justify-center">
         <div className="max-w-2xl mx-auto text-center space-y-3 mb-12">

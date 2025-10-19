@@ -19,7 +19,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({ username, streak, stak
       <button
         onClick={onBack}
         className="mt-4 ml-4 mb-6 px-6 py-3 rounded-2xl font-semibold border-2 transition-all hover:scale-105"
-        style={{ borderColor: "hsl(var(--primary))", color: "hsl(var(--primary))" }}
+        style={{ borderColor: "white", backgroundColor: "white", color: "hsl(var(--primary))" }}
       >
         ← Back
       </button>
@@ -82,7 +82,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({ username, streak, stak
               <button
                 onClick={() => setShowConfirmation(false)}
                 className="flex-1 py-2 px-4 rounded-2xl text-sm font-semibold border-2 transition-all hover:scale-105"
-                style={{ borderColor: "hsl(var(--primary))", color: "hsl(var(--primary))" }}
+                style={{ borderColor: "white", backgroundColor: "white", color: "hsl(var(--primary))" }}
               >
                 Cancel
               </button>

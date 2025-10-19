@@ -19,7 +19,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
   return (
     <div
       className="fixed inset-0 flex items-center justify-center overflow-hidden"
-      style={{ background: "hsl(var(--background))" }}
       onTouchStart={e => {
         const touchStart = e.touches[0].clientY;
         const handleTouchMove = (moveEvent: TouchEvent) => {

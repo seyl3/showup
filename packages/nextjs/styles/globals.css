@@ -1,4 +1,5 @@
 @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+@import url("https://fonts.cdnfonts.com/css/cooper-bt");
 @import "tailwindcss";
 
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
@@ -103,7 +104,11 @@
   body {
     min-height: 100vh;
     font-family: "Inter", sans-serif;
-    background: hsl(var(--background));
+    background-image: url(/backNvLarge.jpg);
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
     color: hsl(var(--foreground));
   }
 
@@ -320,4 +325,27 @@
 
 .animate-slide-out-left {
   animation: slide-out-left 0.3s ease-out forwards;
+}
+
+/* Background rotation for landscape mode */
+body.landscape-mode::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-image: inherit;
+  background-size: inherit;
+  background-position: inherit;
+  background-repeat: inherit;
+  transform: rotate(90deg);
+  transform-origin: center center;
+  z-index: -1;
+}
+
+/* Apply Cooper BT to SVG text elements with font-handwritten class */
+svg text.font-handwritten {
+  font-family: "Cooper BT", "Cooper Std", Georgia, serif;
+  font-weight: 700;
 }

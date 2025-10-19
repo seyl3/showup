@@ -7,6 +7,7 @@ import { AppProgressBar as ProgressBar } from "next-nprogress-bar";
 import { useTheme } from "next-themes";
 import { Toaster } from "react-hot-toast";
 import { WagmiProvider } from "wagmi";
+import { DynamicBackground } from "~~/components/DynamicBackground";
 import { Footer } from "~~/components/Footer";
 import { Header } from "~~/components/Header";
 import { BlockieAvatar } from "~~/components/scaffold-eth";
@@ -55,6 +56,7 @@ export const ScaffoldEthAppWithProviders = ({ children }: { children: React.Reac
             theme={mounted ? (isDarkMode ? darkTheme() : lightTheme()) : lightTheme()}
           >
             <ProgressBar height="3px" color="#2299dd" />
+            <DynamicBackground />
             <ScaffoldEthApp>{children}</ScaffoldEthApp>
           </RainbowKitProvider>
         </HardcodedAccountProvider>

@@ -26,9 +26,9 @@ export const MainAppNoGroups: React.FC<MainAppNoGroupsProps> = ({
   };
 
   return (
-    <div className="min-h-screen animate-fade-in" style={{ background: "hsl(var(--background))" }}>
+    <div className="min-h-screen animate-fade-in">
       {/* Header with profile button above */}
-      <header className="py-4 px-6 sticky top-0 z-10" style={{ background: "hsl(var(--background))" }}>
+      <header className="py-4 px-6 sticky top-0 z-10">
         <div className="max-w-6xl mx-auto">
           {/* Profile button on top right */}
           <div className="flex justify-end mb-4">

@@ -7,7 +7,18 @@
       "Bash(yarn build)",
       "Bash(cat C:/Users/jeann/ETHrome/showup/packages/nextjs/public/.env)",
       "Bash(yarn format)",
-      "mcp__ide__getDiagnostics"
+      "mcp__ide__getDiagnostics",
+      "Bash(cp C:/Users/jeann/ETHrome/showup/packages/nextjs/components/showup/views/FeedView.tsx C:/Users/jeann/ETHrome/showup/packages/nextjs/components/showup/views/FeedView.tsx.backup)",
+      "Bash(cp C:/Users/jeann/ETHrome/showup/packages/nextjs/styles/globals.css C:/Users/jeann/ETHrome/showup/packages/nextjs/styles/globals.css.backup)",
+      "Bash(yarn format components/showup/views/FeedView.tsx)",
+      "Bash(yarn format components/showup/views/FeedView.tsx styles/globals.css)",
+      "Bash(yarn format styles/globals.css)",
+      "Bash(yarn format components/ScaffoldEthAppWithProviders.tsx components/DynamicBackground.tsx)",
+      "Bash(yarn format components/ScaffoldEthAppWithProviders.tsx)",
+      "Bash(yarn format components/DynamicBackground.tsx styles/globals.css)",
+      "Bash(yarn format components/DynamicBackground.tsx)",
+      "Bash(yarn format components/showup/views/SplashScreen.tsx components/showup/views/ValuePropLogin.tsx components/showup/views/FeedView.tsx)",
+      "Bash(yarn format components/showup/views/CreateGroup.tsx components/showup/views/PostCommentView.tsx components/showup/views/GroupFriends.tsx components/showup/views/GroupPage.tsx components/showup/views/UserProfile.tsx components/showup/views/MainAppWithGroups.tsx components/showup/views/MainAppNoGroups.tsx)"
     ],
     "deny": [],
     "ask": []

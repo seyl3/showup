@@ -87,7 +87,7 @@ export const GroupPage: React.FC<GroupPageProps> = ({
           <button
             onClick={onBack}
             className="px-4 py-2 rounded-full font-semibold border-2 transition-all hover:scale-105"
-            style={{ borderColor: "hsl(var(--primary))", color: "hsl(var(--primary))" }}
+            style={{ borderColor: "white", backgroundColor: "white", color: "hsl(var(--primary))" }}
           >
             ← Back
           </button>

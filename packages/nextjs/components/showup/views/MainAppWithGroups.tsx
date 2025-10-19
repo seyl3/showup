@@ -42,9 +42,9 @@ export const MainAppWithGroups: React.FC<MainAppWithGroupsProps> = ({
   };
 
   return (
-    <div className="min-h-screen animate-fade-in" style={{ background: "hsl(var(--background))" }}>
+    <div className="min-h-screen animate-fade-in">
       {/* Header with profile button above */}
-      <header className="py-4 px-6 sticky top-0 z-10" style={{ background: "hsl(var(--background))" }}>
+      <header className="py-4 px-6 sticky top-0 z-10">
         <div className="max-w-6xl mx-auto">
           {/* Profile button on top right */}
           <div className="flex justify-end mb-4">
@@ -77,8 +77,8 @@ export const MainAppWithGroups: React.FC<MainAppWithGroupsProps> = ({
               className="flex gap-8 items-center py-8 transition-transform duration-500 ease-out"
               style={{
                 transform: `translateX(calc(-${currentSlide * 100}% - ${currentSlide * 2}rem))`,
-                justifyContent: currentSlide === 0 ? 'center' : 'flex-start',
-                paddingLeft: currentSlide === 0 ? '0' : 'calc(50% - 8rem)'
+                justifyContent: currentSlide === 0 ? "center" : "flex-start",
+                paddingLeft: currentSlide === 0 ? "0" : "calc(50% - 8rem)",
               }}
             >
               {groups.map(group => (
@@ -86,7 +86,7 @@ export const MainAppWithGroups: React.FC<MainAppWithGroupsProps> = ({
                   key={group.id}
                   onClick={() => onSelectGroup(group.id)}
                   className="flex flex-col items-center gap-3 hover:scale-110 transition-all flex-shrink-0"
-                  style={{ minWidth: '160px' }}
+                  style={{ minWidth: "160px" }}
                 >
                   <div
                     className="w-24 h-24 md:w-32 md:h-32 rounded-full flex items-center justify-center shadow-lg"

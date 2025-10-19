@@ -76,15 +76,15 @@ export const WelcomeSetup: React.FC<WelcomeSetupProps> = ({ connectedAddress, on
               src="/loading.gif"
               alt="Creating your NFT..."
               className="w-40 h-40 object-contain"
-              onError={(e) => {
+              onError={e => {
                 // Fallback if GIF doesn't exist - show profile picture with animation
-                e.currentTarget.style.display = 'none';
+                e.currentTarget.style.display = "none";
                 const fallback = e.currentTarget.nextElementSibling;
-                if (fallback) (fallback as HTMLElement).style.display = 'block';
+                if (fallback) (fallback as HTMLElement).style.display = "block";
               }}
             />
             {/* Fallback content */}
-            <div style={{ display: 'none' }} className="w-full h-full flex items-center justify-center">
+            <div style={{ display: "none" }} className="w-full h-full flex items-center justify-center">
               {profilePicturePreview && (
                 <img
                   src={profilePicturePreview}

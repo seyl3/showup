@@ -46,13 +46,13 @@ export const CreateGroup: React.FC<CreateGroupProps> = ({ onBack, onCreate }) =>
   const isFormValid = groupName.trim() !== "" && groupPicture !== null;
 
   return (
-    <div className="min-h-screen animate-fade-in" style={{ background: "hsl(var(--background))" }}>
+    <div className="min-h-screen animate-fade-in">
       <div className="max-w-2xl mx-auto px-6 py-12">
         {/* Back button */}
         <button
           onClick={onBack}
           className="mb-6 px-6 py-3 rounded-2xl font-semibold border-2 transition-all hover:scale-105"
-          style={{ borderColor: "hsl(var(--primary))", color: "hsl(var(--primary))" }}
+          style={{ borderColor: "white", backgroundColor: "white", color: "hsl(var(--primary))" }}
         >
           ← Back
         </button>

@@ -44,9 +44,9 @@ export const FeedView: React.FC<FeedViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen animate-fade-in" style={{ background: "hsl(var(--background))" }}>
+    <div className="min-h-screen animate-fade-in">
       {/* Header with profile button above */}
-      <header className="py-4 px-6 sticky top-0 z-10" style={{ background: "hsl(var(--background))" }}>
+      <header className="py-4 px-6 sticky top-0 z-10">
         <div className="max-w-6xl mx-auto">
           {/* Profile button on top right */}
           <div className="flex justify-end mb-4">
@@ -74,38 +74,38 @@ export const FeedView: React.FC<FeedViewProps> = ({
       <div className="max-w-4xl mx-auto px-6 py-8">
         {/* User's own post - smaller with comments */}
         {userPost && (
-          <div className="mb-8">
+          <div className="mb-8 max-w-sm mx-auto">
             <div
-              className="bg-white/90 backdrop-blur-sm rounded-3xl p-6 shadow-lg border-2 cursor-pointer hover:scale-105 transition-all"
+              className="bg-white/90 backdrop-blur-sm rounded-3xl p-4 shadow-lg border-2 cursor-pointer hover:scale-105 transition-all"
               style={{ borderColor: "hsl(var(--primary))" }}
               onClick={() => setExpandedPost(expandedPost === userPost.id ? null : userPost.id)}
             >
-              <div className="flex items-center gap-3 mb-4">
+              <div className="flex items-center gap-2 mb-3">
                 <div
-                  className="w-10 h-10 rounded-full flex items-center justify-center"
+                  className="w-8 h-8 rounded-full flex items-center justify-center"
                   style={{ background: "hsl(var(--primary))" }}
                 >
-                  <span className="text-white font-bold text-sm">{username[0].toUpperCase()}</span>
+                  <span className="text-white font-bold text-xs">{username[0].toUpperCase()}</span>
                 </div>
                 <div>
-                  <p className="font-bold text-sm">{username}.showup.eth</p>
+                  <p className="font-bold text-xs">{username}.showup.eth</p>
                   <p className="text-xs opacity-60">{userPost.timestamp}</p>
                 </div>
               </div>
-              <div className="w-full aspect-square bg-gray-200 rounded-2xl mb-3">
+              <div className="w-full aspect-square bg-gray-200 rounded-2xl mb-2">
                 {userPost.imageUrl ? (
                   <img src={userPost.imageUrl} alt="Your post" className="w-full h-full object-cover rounded-2xl" />
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center text-4xl">📸</div>
+                  <div className="w-full h-full flex items-center justify-center text-3xl">📸</div>
                 )}
               </div>
-              <p className="text-sm font-semibold mb-3" style={{ color: "hsl(var(--primary))" }}>
+              <p className="text-xs font-semibold mb-2" style={{ color: "hsl(var(--primary))" }}>
                 Posted on time! ✓
               </p>
               {expandedPost === userPost.id && userPost.comments && (
-                <div className="mt-3 space-y-2">
+                <div className="mt-2 space-y-2">
                   {userPost.comments.map((comment, idx) => (
-                    <div key={idx} className="text-sm p-2 bg-white/60 rounded-xl">
+                    <div key={idx} className="text-xs p-2 bg-white/60 rounded-xl">
                       <span className="font-semibold">{comment.username}:</span> {comment.text}
                     </div>
                   ))}
@@ -116,36 +116,36 @@ export const FeedView: React.FC<FeedViewProps> = ({
         )}
 
         {/* Friends' posts - bigger */}
-        <div className="max-w-2xl mx-auto space-y-6">
+        <div className="space-y-8">
           {posts.map(post => (
             <div
               key={post.id}
-              className="bg-white/90 backdrop-blur-sm rounded-3xl p-6 shadow-lg cursor-pointer hover:scale-105 transition-all"
+              className="bg-white/90 backdrop-blur-sm rounded-3xl p-8 shadow-xl cursor-pointer hover:scale-105 transition-all"
               onClick={() => onViewPost && onViewPost(post.username)}
             >
-              <div className="flex items-center gap-3 mb-4">
+              <div className="flex items-center gap-4 mb-5">
                 <div
-                  className="w-12 h-12 rounded-full flex items-center justify-center"
+                  className="w-14 h-14 rounded-full flex items-center justify-center"
                   style={{ background: "hsl(var(--primary))" }}
                 >
-                  <span className="text-white font-bold">{post.username[0].toUpperCase()}</span>
+                  <span className="text-white font-bold text-lg">{post.username[0].toUpperCase()}</span>
                 </div>
                 <div>
-                  <p className="font-bold">{post.username}.showup.eth</p>
-                  <p className="text-sm opacity-60">{post.timestamp}</p>
+                  <p className="font-bold text-lg">{post.username}.showup.eth</p>
+                  <p className="text-base opacity-60">{post.timestamp}</p>
                 </div>
               </div>
-              <div className="w-full aspect-square bg-gray-200 rounded-2xl mb-3">
+              <div className="w-full aspect-square bg-gray-200 rounded-2xl mb-4">
                 {post.imageUrl ? (
                   <img src={post.imageUrl} alt="Post" className="w-full h-full object-cover rounded-2xl" />
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center text-6xl">📸</div>
+                  <div className="w-full h-full flex items-center justify-center text-8xl">📸</div>
                 )}
               </div>
               {expandedPost === post.id && post.comments && (
-                <div className="mt-3 space-y-2">
+                <div className="mt-4 space-y-3">
                   {post.comments.map((comment, idx) => (
-                    <div key={idx} className="text-sm p-2 bg-white/60 rounded-xl">
+                    <div key={idx} className="text-base p-3 bg-white/60 rounded-xl">
                       <span className="font-semibold">{comment.username}:</span> {comment.text}
                     </div>
                   ))}
